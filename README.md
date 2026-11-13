@@ -100,7 +100,8 @@ mvn test
   de ordem, mas elas ficam sempre atrás dos cards comuns e das setas. Seções recebem e mandam **setas**
   (card→seção, seção→card, seção→seção): com a ferramenta Conexão a seta começa e termina pela **borda** ou
   pelo **título** da seção (o meio vazio não pega o clique), e com a ferramenta Selecionar pela alça; só não
-  há seta entre uma seção e o que está **dentro** dela (um card, ou uma seção com o centro dentro). Podem
+  se cria seta entre uma seção e o que está **dentro** dela (um card, ou uma seção com o centro dentro;
+  a que já existia antes de o card ser arrastado para lá continua, e é salva e reaberta). Podem
   ter link e cadeado (seção travada não se move e não leva nada). Aparecem atrás no PDF e no PNG, com o
   título buscável no PDF
 - Menu de clique direito nos cards (clique sem arrastar; arrastar com o direito continua movendo a visão)

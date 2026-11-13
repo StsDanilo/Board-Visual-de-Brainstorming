@@ -15,7 +15,7 @@
 > (`Shift+2`) e a busca de texto (`Ctrl+F`), no board da tela ou em todos os boards; o modo apresentação (`F5`):
 > o board em tela cheia, sem barras nem menu, só para ver e navegar, passando de um board ao outro como slides; e a
 > exportação do board atual para SVG (vetorial, escrito a partir do modelo, com as quebras de linha da tela); e as setas
-> de e para as seções (card→seção, seção→card e seção→seção, menos entre uma seção e o que está dentro dela).
+> de e para as seções (card→seção, seção→card e seção→seção; só não se cria uma entre a seção e o que está dentro dela).
 
 Este documento está organizado em **níveis de profundidade**. Cada nível pressupõe os anteriores,
 mas você pode parar em qualquer um:
@@ -46,7 +46,7 @@ pode ser um **atalho para outro board** da árvore, mesmo em outro ramo (seta cu
 Você escolhe quais cards ficam **por cima** de quais (a ordem é salva) e pode **travar** um card
 (cadeado) para não movê-lo nem excluí-lo sem querer. **Seções** (frames) são áreas coloridas com título,
 sempre atrás dos cards, que organizam o board por tema: arrastar a seção leva junto o que está dentro dela;
-elas também recebem e mandam setas (de um card, de outra seção), exceto para o que está dentro delas.
+elas também recebem e mandam setas (de um card, de outra seção), só não se cria uma para o que está dentro delas.
 As setas podem ter um **texto** no meio ("leva a", "depende de") e um **estilo** (simples, tracejada,
 ponta dupla ou linha sem ponta), escolhido numa mini barra que abre com o mouse sobre a ferramenta Conexão.
 Dá para **copiar e colar** cards (com as setas entre eles e tudo que tem dentro) no mesmo board ou em outro,
@@ -143,7 +143,7 @@ sem tocar no modelo.
 | `Connection` | Uma seta: id, card de origem, card de destino (fixos) e, mutáveis e observáveis, o **texto** (`label`, uma linha, `""` = sem texto) e o **estilo** (`style`) (3.24). |
 | `ConnectionStyle` | Enum dos estilos de seta: `ARROW` (simples, o padrão), `DASHED` (tracejada), `DOUBLE` (ponta dupla), `LINE` (sem ponta); cada um diz se é tracejado e onde tem ponta. |
 | `ConnectionGeometry` | Geometria da seta (Java puro, sem JavaFX): onde ela toca a borda de cada formato (`borderPoint`), início, ponta e o centro do texto (`labelCenter`, que afasta os textos de A→B e B→A); a linha visível encurtada nas pontas (`line`) e os três cantos de cada ponta (`arrowHead`, com `ARROW_LENGTH`/`ARROW_HALF_WIDTH`). Usada pela tela, pelo PDF e pelo SVG. |
-| `Board` | Conjunto de cards e conexões. Garante consistência (sem seta para card inexistente, sem seta duplicada, sem seta entre uma seção e algo que está dentro dela, `Frames.areNested`; a seção pode ser origem ou destino de seta, 3.23). `connect(a, b, estilo)`, `removeConnection`, `findConnection`, `hasReverse` (existe B→A). A ordem da lista de cards é a **ordem de empilhamento** (o último fica por cima); `reorder` a muda por permutação (3.21). As seções ficam sempre no começo da lista (atrás dos cards): `addCard`, `reorder` e `restore` mantêm isso (3.23). |
+| `Board` | Conjunto de cards e conexões. Garante consistência (sem seta para card inexistente, sem seta duplicada, sem seta entre uma seção e algo que está dentro dela, `Frames.areNested`, só nas setas **novas**: `connect`/`addConnection`; o arquivo e o desfazer usam `addStoredConnection`, sem essa regra; a seção pode ser origem ou destino de seta, 3.23). `connect(a, b, estilo)`, `removeConnection`, `findConnection`, `hasReverse` (existe B→A). A ordem da lista de cards é a **ordem de empilhamento** (o último fica por cima); `reorder` a muda por permutação (3.21). As seções ficam sempre no começo da lista (atrás dos cards): `addCard`, `reorder` e `restore` mantêm isso (3.23). |
 | `BoardSnapshot` | "Foto" imutável do board, usada pelo desfazer/refazer. |
 | `CardClip` | O que o `Ctrl+C` guardou (Java puro): foto imutável dos cards copiados e das setas entre eles (com os boards aninhados), independente do board de origem; monta a colagem (`pasteCenteredAt`: ids novos, destravar, posição, links remapeados). 3.25. |
 | `PasteStaircase` | A "escada" do colar (Java puro): colar de novo no mesmo board e lugar desce 24 px por vez. |
@@ -1585,19 +1585,22 @@ Uma seção pode ser **origem ou destino** de uma seta, como qualquer card: **ca
   **Conexão**, apertar na **borda** ou no **título** da seção começa a seta, e soltar na borda ou no título
   dela liga; com a ferramenta **Selecionar**, a **alça de conexão** (a bolinha da borda direita, a mesma dos
   outros cards) também aparece e funciona na seção. Soltar no meio vazio não liga.
-- **O que é recusado (decisão):** a seta **entre uma seção e algo que está dentro dela**: um card, ou outra
+- **O que é recusado ao criar (decisão):** a seta **entre uma seção e algo que está dentro dela**: um card, ou outra
   seção que tenha o centro dentro dela (`Frames.areNested`, a mesma regra do "dentro" da geometria,
   `Frames.contains`; vale nos dois sentidos). A seta é a reta entre os centros cortada nas bordas, e com um
   dentro do outro essa reta sai pelo lado errado e fica confusa. Duas seções lado a lado, ou só sobrepostas
   sem que uma tenha o centro da outra, podem ter seta. Dois cards comuns continuam podendo (a regra olha só a
   seção). Seta repetida no mesmo sentido segue recusada. Enquanto se arrasta, o destino recusado nem é
   destacado.
-- **Onde a regra vale:** no `Board.addConnection`, a porta de entrada de `connect`, do abrir arquivo e do
-  colar. Então um arquivo (feito à mão ou por um gerador) com uma seta entre a seção e um card de dentro
-  abre **sem essa seta**, como antes abria sem qualquer seta de seção. O **desfazer** não passa por essa
-  regra (`restore` usa só a checagem básica): se um card foi arrastado para dentro da seção depois de
-  ligado, a seta **continua** (a posição muda, a seta não some), o desfazer a traz de volta, e só uma seta
-  **nova** entre os dois é recusada.
+- **Onde a regra vale:** só para a seta **nova**, em `Board.addConnection`: a que se cria com o mouse
+  (`connect`) e a da **colagem** (3.25). O que já existia é **guardado como está**: ao **abrir o arquivo**
+  (`BoardStorage`) e no **desfazer/refazer** (`restore`) a seta entra por `Board.addStoredConnection`, que não
+  olha o "dentro" e mantém só as regras básicas (cards que existem, sem repetida no mesmo sentido, sem seta
+  para si mesma). Assim, se um card foi arrastado para dentro da seção *depois* de ligado, a seta **continua**
+  no board, é **salva e reaberta** sem perder nada, e o desfazer a traz de volta; só uma seta **nova** entre os
+  dois é recusada. Um arquivo feito à mão ou por um gerador com uma seta entre a seção e um card de dentro
+  também abre com ela. Na **colagem**, a regra vale: uma seta "dentro" que estava no que foi copiado fica de
+  fora da cópia (os cards colam).
 - **Mover e redimensionar.** A seta é calculada a partir dos cards (`ConnectionGeometry`): ao arrastar a
   seção (que leva o conteúdo) ou redimensioná-la, a ponta acompanha a borda e o centro novos, sem código
   extra. Excluir a seção exclui as setas dela (`removeCard`); o desfazer as traz de volta.
@@ -1615,7 +1618,8 @@ Uma seção pode ser **origem ou destino** de uma seta, como qualquer card: **ca
   qualquer seta, e o modo apresentação (3.27) as mostra normalmente.
 - **Degenerado (já era assim entre cards):** se a seção e o que está nela passam a se sobrepor *depois* de
   ligados, ou duas seções se sobrepõem de modo que a reta entre os centros sai fora de ordem, a seta aparece
-  torta ou invertida, como acontece com dois cards comuns sobrepostos. O app não a apaga nem a esconde.
+  torta ou invertida, como acontece com dois cards comuns sobrepostos. O app não a apaga nem a esconde, e ela
+  continua ao salvar e reabrir.
 
 ### Aparência
 
@@ -2663,6 +2667,8 @@ lugar de referências, que espelham exatamente o JSON.
 | Formato desconhecido | `CardShape.fromName` → `RECTANGLE` |
 | Cor inválida | `CardView` usa a cor padrão na tela |
 | Seta para card inexistente | ignorada |
+| Seta repetida no mesmo sentido, ou de um card para ele mesmo | ignorada (`Board.addStoredConnection`) |
+| Seta entre uma seção e o card (ou a seção) que está dentro dela | **mantida**: a regra do "dentro" é só de seta nova (3.23) |
 | JSON inválido | `IOException` com mensagem amigável |
 | `version` maior que a suportada (> 2) | recusa abrir (arquivo de versão futura) |
 | `version` 1 (ou ausente) | save antigo: abre; o primeiro "Salvar" pede uma pasta nova (3.9) |
@@ -3049,7 +3055,7 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | Seção nova no topo das seções | No fundo de tudo | Uma seção pequena criada dentro de uma grande fica visível e pegável; as duas respeitam o invariante |
 | Seções numa camada atrás das setas | Na mesma camada dos cards | Seta entre cards de dentro passa por cima do fundo translúcido, não por baixo |
 | Seta com seção: card→seção, seção→card e seção→seção; recusa só entre a seção e o que está dentro dela (`Frames.areNested`) | Seção sem setas (como era) ou setas sem nenhuma recusa | Ligar um card a uma área ("isto pertence àquele tema") e um tema a outro é útil; com um dentro do outro a reta entre os centros sai pelo lado errado. O arquivo não muda (a seção é um card) |
-| A regra do "dentro" no `addConnection` (criar, abrir arquivo, colar), não no `restore` | Regra só no `connect`, ou também no desfazer | Um arquivo com seta "dentro" abre sem ela (como antes abria sem qualquer seta de seção); o desfazer devolve o estado exato da foto, mesmo que um card tenha sido arrastado para dentro depois de ligado |
+| A regra do "dentro" só para a seta **nova** (`addConnection`: criar e colar); abrir arquivo e desfazer entram por `addStoredConnection`, sem ela | Aplicar a regra também ao abrir o arquivo (a seta "dentro" sumia ao reabrir) | Uma seta que já existia e ficou "dentro" porque o card foi arrastado depois não pode ser descartada em silêncio: isso perde dado. A regra existe para não *criar* uma seta confusa; ao abrir valem só as regras básicas (cards que existem, sem repetida, sem seta para si mesma) |
 | Meio vazio da seção = fundo do canvas | A seção inteira pega o clique | Caixa de seleção, criar card e clicar entre os cards de dentro continuam naturais; a seção é pega pela borda e pelo título |
 | Card travado dentro de uma seção movida vai junto | Fica para trás | A trava protege contra arrastar o card sozinho; a seção é a organização do tema (3.23) |
 | Seções não são referência de alinhamento ao arrastar cards | Sempre referência | As bordas de uma seção grande puxariam cards a toda hora e poluiriam as guias; ao mover a seção ela alinha com tudo |
@@ -3305,21 +3311,22 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
     (`MainController.setExportDialog`) e confere o `FileChooser` montado. O aviso de board vazio (`Alert.showAndWait`) é aberto com
     `Platform.runLater(item::fire)` (sem esperar) e fechado pelo botão OK dele num segundo `runLater`.
 68. **Seta com seção: a regra do "dentro" depende da posição, e a posição muda depois de a seta existir.** O `Board.addConnection`
-    recusa a seta entre a seção e o que está dentro dela (`Frames.areNested`), mas arrastar um card para dentro da seção *depois* de ligado
-    deixa a seta existindo. Por isso o `restore` (desfazer, refazer, `deepCopy`) usa a checagem básica (`attach`, privada) e não o
-    `addConnection`: com a regra no desfazer, desfazer a exclusão de uma seta assim (ou do card dela) a perderia em silêncio. Quem lê um
-    arquivo ou cola passa pela regra completa (3.23). Se um dia o `restore` voltar a chamar `addConnection`, o
-    `FrameConnectionTest` falha nos dois casos de desfazer.
+    recusa a seta *nova* entre a seção e algo que está dentro dela (`Frames.areNested`), mas arrastar um card para dentro da seção
+    *depois* de ligado deixa a seta existindo. Por isso o que lê um estado **guardado** (`BoardStorage` ao abrir e o `restore` do
+    desfazer, refazer e `deepCopy`) usa o `addStoredConnection`, que não olha a posição: com a regra ali, reabrir o arquivo (ou desfazer a
+    exclusão da seta, ou do card dela) a perderia em silêncio. A colagem usa o `addConnection` (é seta nova). Se um dia o `BoardStorage`
+    ou o `restore` voltarem a chamar `addConnection`, o `FrameConnectionTest`, o `FrameStorageTest` e o `FrameConnectionStorageTest`
+    falham (3.23).
 69. **O brilho do destino da seta mancha a seção.** `.card-view:connection-target .card` tem `-fx-effect` (sombra azul), e a seção tem o fundo
     translúcido num filho do `body` (`frameFill`): a sombra do `body` inteiro atravessa esse fundo e a área toda fica cinza-azulada. A seção
     usa o anel azul da seleção, sem efeito (`.card.shape-frame` do destino no `app.css`; o `FrameConnectionViewTest` confere o `effect` nulo).
 
 ## C. Testes
 
-### Automatizados (`mvn test`) — 658 testes, sem abrir janela
+### Automatizados (`mvn test`) — 664 testes, sem abrir janela
 
 (O `BoardRendererPngTest`, o `FrameViewTest`, o `ConnectionViewTest`, o `ConnectionEditControllerTest` e o
-`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `FrameConnectionControllerTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
+`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
 
 | Classe | Cobre |
 |---|---|
@@ -3379,10 +3386,11 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | `FramesTest` | seção: card dentro pelo centro (metade para fora conta, maior parte em cima não), bordas incluídas, card maior que a seção, seção não está dentro dela mesma, conteúdo na ordem da lista; o que um arrasto leva: card em duas seções uma vez só, seções movidas não entram, seção dentro de seção leva o conteúdo dela, cards comuns não levam nada, travado dentro vai; caixa de seleção (card por toque, seção só inteira); camadas |
 | `FrameLayersTest` | seção nova no topo das seções e abaixo dos cards; tamanho padrão; "trazer para o topo" para abaixo dos cards; card "para o fundo" para acima das seções; um nível entre seções; seleção mista (cada grupo na sua camada); desfazer devolve camadas e ordem; desfazer exclusão de seção; foto com seção por cima de card é corrigida; a seção e o card que está dentro dela não se ligam (o resto das setas de seção: `FrameConnectionTest`); excluir seção mantém os cards |
 | `FrameControllerTest` | arrastar a seção leva só o que está dentro; seção + card de dentro selecionados: anda uma vez; card em duas seções arrastadas: uma vez; seção travada não move nem leva; travado dentro acompanha (sozinho não); card solto em cima passa a pertencer; conteúdo pego no início; o arrasto é um passo (desfazer/refazer); referências de alinhamento (seções só quando é seção); redimensionar não mexe no conteúdo; duplicar copia só a seção (destravada, no topo das seções); excluir só a seção (desfazer volta atrás dos cards); seção travada não é excluída; formato nunca muda a seção; ordem com o invariante e desfazer |
-| `FrameStorageTest` | seção salva e aberta (`"FRAME"`, título, cor, tamanho, travado, link), sem campo novo e com a versão 2; arquivo com seção depois de um card abre com ela atrás, seta entre a seção e o card de dentro ignorada (as outras setas de seção: `FrameConnectionStorageTest`); save sem seções abre igual |
+| `FrameStorageTest` | seção salva e aberta (`"FRAME"`, título, cor, tamanho, travado, link), sem campo novo e com a versão 2; arquivo com seção depois de um card abre com ela atrás, e a seta entre a seção e o card de dentro é mantida (as outras setas de seção: `FrameConnectionStorageTest`); save sem seções abre igual |
 | `FrameViewTest` | (JavaFX de verdade, CSS do app) só a borda e o título pegam o clique, o meio vazio não (corpo sem fundo); card comum continua pegando no meio; seção sem título mostra "Seção", título longo numa linha sem crescer; PNG: seção atrás do card e translúcida; seta desenhada por cima da seção |
-| `FrameConnectionTest` | (Java puro) setas de e para seção: card→seção, seção→card, seção→seção lado a lado, a de volta, repetida recusada só no mesmo sentido, para si mesma e card fora do board; **recusa por estar dentro**: card dentro nos dois sentidos (inclusive por `addConnection`), centro exatamente na borda conta como dentro e metade fora não, seção dentro de seção, só uma das duas com o centro da outra, seções sobrepostas sem centro uma na outra podem, card comum dentro de card comum pode, `areNested`; seta que já existia continua quando o card é arrastado para dentro, o desfazer a traz de volta (e o desfazer de excluir o card dela); excluir a seção remove as setas dela e o desfazer as devolve; mover e redimensionar a seção move a ponta (`ConnectionGeometry`); seção→seção de borda a borda (inclusive na diagonal); arrastar a seção leva o conteúdo e mantém as setas; copiar duas seções leva a seta (texto e estilo) e uma só não leva as de fora; colar é um passo (desfazer/refazer pela foto); foto e `deepCopy`; busca acha o texto da seta |
-| `FrameConnectionStorageTest` | setas card→seção, seção→seção e seção→card salvas e abertas (texto e estilo, sem campo novo, versão 2, seções ainda atrás); arquivo escrito à mão abre as setas de seção (a repetida é ignorada); a seta entre a seção e o que está dentro dela é ignorada ao abrir (card de dentro e seção dentro de seção, nos dois sentidos) e as outras ficam |
+| `FrameConnectionTest` | (Java puro) setas de e para seção: card→seção, seção→card, seção→seção lado a lado, a de volta, repetida recusada só no mesmo sentido, para si mesma e card fora do board; **recusa por estar dentro**: card dentro nos dois sentidos (inclusive por `addConnection`), centro exatamente na borda conta como dentro e metade fora não, seção dentro de seção, só uma das duas com o centro da outra, seções sobrepostas sem centro uma na outra podem, card comum dentro de card comum pode, `areNested`; seta que já existia continua quando o card é arrastado para dentro, o desfazer a traz de volta (e o desfazer de excluir o card dela); excluir a seção remove as setas dela e o desfazer as devolve; mover e redimensionar a seção move a ponta (`ConnectionGeometry`); seção→seção de borda a borda (inclusive na diagonal); arrastar a seção leva o conteúdo e mantém as setas; copiar duas seções leva a seta (texto e estilo) e uma só não leva as de fora; colar é um passo (desfazer/refazer pela foto); **seta guardada** (`addStoredConnection`, arquivo e desfazer) aceita a seta "dentro" mas mantém as regras básicas (repetida, para si mesma, card de fora) e a seta nova (`addConnection`) segue recusada; colar com a seta "dentro" no que foi copiado deixa essa seta de fora; foto e `deepCopy`; busca acha o texto da seta |
+| `FrameConnectionStorageTest` | setas card→seção, seção→seção e seção→card salvas e abertas (texto e estilo, sem campo novo, versão 2, seções ainda atrás); arquivo escrito à mão abre as setas de seção (a repetida é ignorada); **a seta entre a seção e o que está dentro dela abre** (card de dentro e seção dentro de seção, nos dois sentidos, com texto e estilo); ao abrir continuam valendo repetida, para si mesma e card que não existe; salvar e reabrir uma seta que ficou "dentro" (card arrastado para a seção depois de ligado) a mantém, e abrir e salvar de novo também |
+| `FrameConnectionPasteTest` | (JavaFX, `ClipboardController` de verdade, área de transferência falsa) duas seções copiadas juntas colam com a seta entre elas (texto e estilo) num passo do desfazer, e o refazer a traz de volta; a seta que ficou "dentro" de uma seção não vai na colagem (os cards colam) |
 | `FrameConnectionControllerTest` | (JavaFX, `BoardView` e `ConnectionController` de verdade, CSS do app, eventos de mouse do próprio JavaFX) ferramenta Conexão: do card ao título da seção cria a seta (estilo da ferramenta, destaque do destino, um passo no desfazer, refazer); do título da seção a um card (o clique é consumido: a seção não é arrastada); entre duas seções e a de volta; pela borda da seção; soltar no meio vazio não liga; seção e o que está dentro dela (card, seção dentro de seção, nos dois sentidos) não ligam, não destacam e não criam passo; repetida não cria segunda, a contrária cria; ferramenta Selecionar: a alça da seção aparece (o CSS não a esconde mais) e começa a seta, a alça de um card termina no título de uma seção, apertar o título fora da alça não é consumido |
 | `FrameConnectionViewTest` | (JavaFX de verdade, CSS do app) a seta fica na camada acima das seções e abaixo dos cards (camadas irmãs, na ordem); a ponta acompanha a seção ao mover e redimensionar; selecionar e excluir a seta entre seções e o desfazer; a seção como destino da seta fica sem brilho (o card comum tem); PNG: a seta passa por cima do fundo de uma seção, um card cobre o começo dela e ela continua no vão |
 | `FrameConnectionExportTest` | (Java puro) SVG: uma seta por seta do board, linha da borda de uma seção à da outra (menos a ponta, nos quatro estilos: ponta dupla, tracejada, sem ponta), camadas na ordem seções, setas, textos das setas, cards; PDF: o texto das setas card→seção e seção→seção fica buscável e no meio da seta |

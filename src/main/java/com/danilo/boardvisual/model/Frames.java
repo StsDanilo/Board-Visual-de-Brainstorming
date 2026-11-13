@@ -44,7 +44,8 @@ public final class Frames {
      * seção: um dos dois é uma seção e <b>contém o outro</b> ({@link #contains}, pelo centro).
      * Vale para card dentro da seção e para seção dentro de seção (uma contém o centro da outra).
      * A seta é a reta entre os centros cortada nas bordas; com um dentro do outro essa reta sai
-     * pelo lado errado, então o {@link Board} recusa. Duas seções lado a lado, ou só sobrepostas
+     * pelo lado errado, então o {@link Board} recusa a seta <b>nova</b> (uma seta guardada, de arquivo ou
+     * de foto do desfazer, volta mesmo assim: {@link Board#addStoredConnection}). Duas seções lado a lado, ou só sobrepostas
      * sem que uma tenha o centro da outra, podem ter seta. Dois cards comuns nunca são "aninhados"
      * por esta regra: só a seção contém.
      */

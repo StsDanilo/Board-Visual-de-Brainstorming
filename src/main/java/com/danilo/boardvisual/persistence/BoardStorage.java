@@ -258,7 +258,9 @@ public class BoardStorage {
                     // Saves anteriores não têm os campos: seta sem texto, seta simples.
                     connection.setLabel(cd.label());
                     connection.setStyle(ConnectionStyle.fromName(cd.style()));
-                    board.addConnection(connection);
+                    // Estado guardado: a seta entre uma seção e o card de dentro (ligada antes de o
+                    // card ser arrastado para lá) também abre; só valem as regras básicas.
+                    board.addStoredConnection(connection);
                 }
             }
         }

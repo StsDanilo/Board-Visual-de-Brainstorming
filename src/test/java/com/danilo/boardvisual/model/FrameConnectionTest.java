@@ -97,7 +97,7 @@ class FrameConnectionTest {
 
         assertTrue(board.connect(inside, section).isEmpty(), "card → a seção que o contém");
         assertTrue(board.connect(section, inside).isEmpty(), "seção → o card que ela contém");
-        assertFalse(board.addConnection(new Connection(inside, section)), "também ao ler do arquivo ou colar");
+        assertFalse(board.addConnection(new Connection(inside, section)), "também pelo addConnection (colar)");
         assertFalse(board.addConnection(new Connection(section, inside)));
         assertTrue(board.getConnections().isEmpty());
     }
@@ -214,6 +214,46 @@ class FrameConnectionTest {
 
         assertTrue(board.findConnection(arrow.getId()).isPresent());
         assertEquals(2, board.getCards().size());
+    }
+
+    @Test
+    void aStoredArrowInsideASectionIsAcceptedButANewOneIsNot() {
+        Card section = frame("Tema", 0, 0, 400, 300);
+        Card inside = card("dentro", 150, 170);
+        Card outside = card("fora", 900, 170);
+
+        // Estado guardado (arquivo aberto): a seta já existia, então vale só o básico.
+        assertFalse(board.addConnection(new Connection(inside, section)), "seta nova: recusada");
+        assertTrue(board.addStoredConnection(new Connection(inside, section)), "seta lida do arquivo: aceita");
+        assertTrue(board.addStoredConnection(new Connection(section, inside)));
+        assertEquals(2, board.getConnections().size());
+
+        // O básico continua valendo ao ler.
+        assertFalse(board.addStoredConnection(new Connection(inside, section)), "repetida no mesmo sentido");
+        assertFalse(board.addStoredConnection(new Connection(section, section)), "para si mesma");
+        assertFalse(board.addStoredConnection(new Connection(outside, new Card(5000, 5000))), "card de fora do board");
+        assertTrue(board.addStoredConnection(new Connection(outside, section)), "e a que não era \"dentro\" também entra");
+        assertEquals(3, board.getConnections().size());
+    }
+
+    @Test
+    void pastingAnArrowThatIsInsideASectionStillFollowsTheCreationRule() {
+        Card section = frame("Tema", 500, 0, 400, 300);
+        Card card = card("ideia", 100, 150);
+        board.connect(card, section).orElseThrow();
+        card.setX(650);
+        card.setY(120); // arrastado para dentro depois de ligado: a seta continua no board de origem
+        assertEquals(1, board.getConnections().size());
+
+        CardClip clip = CardClip.of(board, List.of(card, section)).orElseThrow();
+        assertEquals(1, clip.connectionCount(), "a cópia leva a seta");
+        Board target = new Board("destino");
+        CardClip.Pasted pasted = clip.pasteCenteredAt(300, 300);
+        pasted.cards().forEach(target::addCard);
+        pasted.connections().forEach(target::addConnection);
+
+        assertEquals(2, target.getCards().size());
+        assertTrue(target.getConnections().isEmpty(), "ao colar vale a regra de seta nova: a seta \"dentro\" fica de fora");
     }
 
     // ------------------------------------------------------------ excluir

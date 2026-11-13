@@ -59,7 +59,7 @@ class FrameStorageTest {
     }
 
     @Test
-    void frameAboveACardIsPutBelowItAndTheArrowToTheCardInsideItIsIgnoredOnOpen(@TempDir Path dir) throws IOException {
+    void frameAboveACardInTheFileIsPutBelowItOnOpen(@TempDir Path dir) throws IOException {
         Path file = dir.resolve("mao.json");
         Files.writeString(file, """
                 {"version": 1, "name": "Editado à mão", "cards": [
@@ -75,9 +75,9 @@ class FrameStorageTest {
         Board loaded = storage.load(file).board();
 
         assertEquals(List.of("f", "a", "b"), loaded.getCards().stream().map(Card::getId).toList());
-        assertEquals(1, loaded.getConnections().size(),
-                "só a seta entre a seção e o card que está dentro dela (s1) é ignorada; a seta entre cards fica");
-        assertEquals("s2", loaded.getConnections().get(0).getId());
+        assertEquals(2, loaded.getConnections().size(),
+                "a seta entre a seção e o card de dentro é mantida ao abrir, e a seta entre cards também");
+        assertEquals(List.of("s1", "s2"), loaded.getConnections().stream().map(c -> c.getId()).toList());
     }
 
     @Test

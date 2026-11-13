@@ -19,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Setas de e para seções no arquivo: o formato é o de sempre (sem campo novo e na versão 2); ao abrir,
- * a seta com uma seção volta, exceto a que liga a seção a algo que está dentro dela.
+ * Setas de e para seções no arquivo: o formato é o de sempre (sem campo novo e na versão 2). Ao abrir, toda
+ * seta com uma seção volta, inclusive a que liga a seção a algo que está dentro dela (ligada antes de o card
+ * ser arrastado para lá): a regra do "dentro" é só de quem cria a seta, e descartá-la perderia o dado.
+ * Ao abrir valem só as regras básicas (cards existentes, sem repetida, sem seta para si mesmo).
  */
 class FrameConnectionStorageTest {
 
@@ -99,7 +101,7 @@ class FrameConnectionStorageTest {
     }
 
     @Test
-    void anArrowBetweenASectionAndWhatIsInsideItIsIgnoredOnOpen(@TempDir Path dir) throws IOException {
+    void anArrowBetweenASectionAndWhatIsInsideItIsKeptOnOpen(@TempDir Path dir) throws IOException {
         Path file = dir.resolve(BoardStorage.BOARD_FILE);
         Files.writeString(file, """
                 {"version": 2, "name": "Um dentro do outro", "cards": [
@@ -109,7 +111,7 @@ class FrameConnectionStorageTest {
                   {"id": "b", "x": 900, "y": 120, "width": 100, "height": 60, "text": "fora", "color": "#FFFFFF", "shape": "RECTANGLE"}
                 ], "connections": [
                   {"id": "s1", "sourceId": "a", "targetId": "f"},
-                  {"id": "s2", "sourceId": "f", "targetId": "a"},
+                  {"id": "s2", "sourceId": "f", "targetId": "a", "label": "contém", "style": "DASHED"},
                   {"id": "s3", "sourceId": "f", "targetId": "g"},
                   {"id": "s4", "sourceId": "g", "targetId": "f"},
                   {"id": "s5", "sourceId": "b", "targetId": "f"},
@@ -119,7 +121,67 @@ class FrameConnectionStorageTest {
 
         Board loaded = storage.load(file).board();
 
-        assertEquals(List.of("s5", "s6"), loaded.getConnections().stream().map(Connection::getId).toList(),
-                "só as que não ligam a seção a algo que está dentro dela");
+        assertEquals(List.of("s1", "s2", "s3", "s4", "s5", "s6"),
+                loaded.getConnections().stream().map(Connection::getId).toList(),
+                "todas abrem, inclusive as que ligam a seção a algo que está dentro dela");
+        Connection withText = loaded.findConnection("s2").orElseThrow();
+        assertEquals("contém", withText.getLabel());
+        assertEquals(ConnectionStyle.DASHED, withText.getStyle());
+    }
+
+    @Test
+    void onOpenTheBasicRulesStillApplyToArrowsInsideASection(@TempDir Path dir) throws IOException {
+        Path file = dir.resolve(BoardStorage.BOARD_FILE);
+        Files.writeString(file, """
+                {"version": 2, "name": "Regras básicas", "cards": [
+                  {"id": "f", "x": 0, "y": 0, "width": 400, "height": 300, "text": "F", "color": "#FFFFFF", "shape": "FRAME"},
+                  {"id": "a", "x": 200, "y": 120, "width": 100, "height": 60, "text": "dentro", "color": "#FFFFFF", "shape": "RECTANGLE"}
+                ], "connections": [
+                  {"id": "s1", "sourceId": "a", "targetId": "f"},
+                  {"id": "s2", "sourceId": "a", "targetId": "f", "label": "repetida"},
+                  {"id": "s3", "sourceId": "f", "targetId": "f"},
+                  {"id": "s4", "sourceId": "a", "targetId": "nao-existe"},
+                  {"id": "s5", "sourceId": "nao-existe", "targetId": "f"},
+                  {"id": "s6", "sourceId": "f", "targetId": "a"}
+                ]}
+                """, StandardCharsets.UTF_8);
+
+        Board loaded = storage.load(file).board();
+
+        assertEquals(List.of("s1", "s6"), loaded.getConnections().stream().map(Connection::getId).toList(),
+                "repetida no mesmo sentido, para si mesma e para card que não existe continuam ignoradas");
+    }
+
+    @Test
+    void anArrowThatEndedUpInsideASectionIsSavedAndOpenedAgain(@TempDir Path dir) throws IOException {
+        Board board = new Board("Arrastado para dentro");
+        Card section = frame("f", "Tema", 500, 0);
+        Card card = new Card("c", 50, 120); // começa fora da seção: ligar é permitido
+        card.resize(100, 60);
+        board.addCard(card);
+        board.addCard(section);
+        Connection arrow = board.connect(card, section, ConnectionStyle.DOUBLE).orElseThrow();
+        arrow.setLabel("parte de");
+        card.setX(650); // depois de ligado, o card é arrastado para dentro da seção
+        card.setY(120);
+        assertTrue(board.connect(section, card).isEmpty(), "uma seta nova entre os dois continua recusada");
+        Path folder = dir.resolve("seta-dentro");
+
+        storage.save(board, folder);
+        Board loaded = storage.load(folder).board();
+
+        assertEquals(1, loaded.getConnections().size(), "a seta não some ao reabrir");
+        Connection back = loaded.getConnections().get(0);
+        assertEquals(arrow.getId(), back.getId());
+        assertEquals("c", back.getSource().getId());
+        assertEquals("f", back.getTarget().getId());
+        assertEquals("parte de", back.getLabel());
+        assertEquals(ConnectionStyle.DOUBLE, back.getStyle());
+        assertEquals(650, back.getSource().getX());
+
+        // E continua sendo gravada de novo, igual: abrir e salvar não perde nem muda a seta.
+        Path again = dir.resolve("seta-dentro-2");
+        storage.save(loaded, again);
+        assertEquals(1, storage.load(again).board().getConnections().size());
     }
 }
