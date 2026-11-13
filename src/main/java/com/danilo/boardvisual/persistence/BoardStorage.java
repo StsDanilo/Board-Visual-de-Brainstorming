@@ -65,6 +65,17 @@ public class BoardStorage {
 
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
 
+    /**
+     * O texto exato que {@link #save} gravaria em {@code board.json} para este board (a árvore inteira de
+     * boards aninhados), sem tocar em disco. É o que o salvar usa para saber se algo mudou: comparar este
+     * texto com o de antes diz se o conteúdo mudou, sem depender dos bytes do arquivo (um mapa feito por outra
+     * ferramenta, com {@code =} sem escape, por exemplo, não é "diferente" só por isso). O {@link #save} grava
+     * este mesmo texto, então os dois nunca divergem.
+     */
+    public String serialize(Board board) {
+        return gson.toJson(toData(board));
+    }
+
     public void save(Board board, Path folder) throws IOException {
         save(board, folder, List.of());
     }
@@ -86,7 +97,7 @@ public class BoardStorage {
      * imagens inseridas desde o último salvamento).
      */
     public void save(Board board, Path folder, List<Path> imageSources) throws IOException {
-        BoardData data = toData(board);
+        String json = serialize(board);
         Path absolute = folder.toAbsolutePath();
         if (Files.exists(absolute) && !Files.isDirectory(absolute)) {
             throw new IOException("Já existe um arquivo com o nome \"" + absolute.getFileName()
@@ -105,7 +116,7 @@ public class BoardStorage {
         Path file = absolute.resolve(BOARD_FILE);
         Path temp = absolute.resolve(BOARD_FILE + ".tmp");
         try (Writer writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
-            gson.toJson(data, writer);
+            writer.write(json);
         }
         try {
             Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

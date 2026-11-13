@@ -45,6 +45,8 @@ public class NavigationController {
     private Runnable onBoardShown = () -> { };
     /** Outros interessados na troca do board da tela (ex.: a busca), além do {@link #setOnBoardShown}. */
     private final List<Runnable> boardShownListeners = new ArrayList<>();
+    /** Quem precisa agir logo antes de o board da tela mudar (o novo ainda não foi mostrado; ver {@link #addBeforeBoardShown}). */
+    private final List<Runnable> beforeBoardShownListeners = new ArrayList<>();
 
     public NavigationController(BoardView view, BreadcrumbView breadcrumb, EditHistory history) {
         this.view = view;
@@ -66,6 +68,16 @@ public class NavigationController {
     /** Mais um interessado em saber que o board da tela mudou (não substitui os que já existem). */
     public void addOnBoardShown(Runnable listener) {
         boardShownListeners.add(listener);
+    }
+
+    /**
+     * Mais um interessado em agir logo <b>antes</b> de o board da tela mudar (antes de a tela criar os cards do
+     * novo). Serve a quem precisa comparar o modelo de antes e de depois de mostrar o board: os cards de um board
+     * aninhado só são ajustados ao texto quando ele aparece pela primeira vez ({@link CardTextFitController}), e
+     * isso muda o modelo sem ninguém ter editado nada.
+     */
+    public void addBeforeBoardShown(Runnable listener) {
+        beforeBoardShownListeners.add(listener);
     }
 
     /** Começa do zero com um novo board principal (novo arquivo ou arquivo aberto). */
@@ -191,6 +203,7 @@ public class NavigationController {
     }
 
     private void show() {
+        beforeBoardShownListeners.forEach(Runnable::run);
         NavigationPath.Level<ViewState> level = path.current();
         view.requestFocus(); // encerra uma edição de texto em andamento no board que está saindo
         view.setBoard(level.board());

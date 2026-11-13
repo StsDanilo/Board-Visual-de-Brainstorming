@@ -824,6 +824,11 @@
     -fx-text-fill: -bv-danger;
 }
 
+/* Aviso neutro (ex.: "Sem alterações para salvar."): só informa, não alerta, então sem o vermelho. */
+.status-bar .status-message.status-info {
+    -fx-text-fill: -bv-text;
+}
+
 /* ------------------------------------------------------ seletor de formato */
 
 /* Seletor de tamanho do texto: o botão mostra "Auto" ou o número. */

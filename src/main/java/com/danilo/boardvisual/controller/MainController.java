@@ -37,6 +37,8 @@ public class MainController {
 
     private static final String APP_NAME = "BoardVisual";
     private static final String DEFAULT_BOARD_NAME = "Sem título";
+    /** Aviso do {@code Ctrl+S} quando não há o que gravar. */
+    static final String NOTHING_TO_SAVE = "Sem alterações para salvar.";
 
     private final Stage stage;
     private final MainWindow window;
@@ -65,8 +67,19 @@ public class MainController {
     private Path currentFolder;
     /** .json antigo aberto e ainda não salvo no formato novo (pasta); nulo nos demais casos. */
     private Path legacyFile;
+    /**
+     * A linha de base do "Salvar": o JSON do board principal (a árvore inteira) logo depois de abrir e logo depois
+     * de cada salvamento bem-sucedido. O {@code Ctrl+S} só grava se o JSON de agora for diferente deste; o texto
+     * vem do próprio {@link BoardStorage#serialize}, o mesmo que seria gravado, então comparar é comparar conteúdo
+     * (não os bytes do arquivo, nem o que a ferramenta que o gerou escapou ou não).
+     */
+    private String savedJson;
+    /** Se, logo antes de o último board ser mostrado, o JSON ainda era igual à linha de base ({@link #rememberIfUnchanged}). */
+    private boolean unchangedBeforeShow;
     /** Diálogo de salvar das exportações PNG e SVG (o nativo; os roteiros de teste trocam). */
     private ExportDialog exportDialog;
+    /** Diálogo do "Salvar como" (o nativo; os roteiros de teste trocam). */
+    private ExportDialog saveAsDialog;
 
     /**
      * @param linkOpener abre os links dos cards no navegador (na aplicação,
@@ -78,6 +91,7 @@ public class MainController {
         this.boardView = window.getBoardView();
         this.activeTool = window.getToolBar().activeToolProperty();
         this.exportDialog = chooser -> chooser.showSaveDialog(stage);
+        this.saveAsDialog = chooser -> chooser.showSaveDialog(stage);
 
         boardView.setActiveTool(activeTool.get());
         activeTool.addListener((obs, old, tool) -> boardView.setActiveTool(tool));
@@ -95,6 +109,9 @@ public class MainController {
         PanelController panelController = new PanelController(
                 boardView, window.getSelectionToolbar(), history, textEditController);
         navigation = new NavigationController(boardView, window.getBreadcrumb(), history);
+        // O que o app muda sozinho ao mostrar um board aninhado (ver absorbAutomaticChanges) não é edição.
+        navigation.addBeforeBoardShown(this::rememberIfUnchanged);
+        navigation.addOnBoardShown(this::absorbAutomaticChanges);
         images = new ImageController(stage, boardView, activeTool, history);
         contextMenu = new CardContextMenuController(boardView);
         // Antes dos outros: Copiar / Recortar / Colar abrem o menu do card, como nos editores.
@@ -276,14 +293,22 @@ public class MainController {
         if (file == null) {
             return;
         }
+        openFile(file.toPath());
+    }
+
+    /**
+     * O que o "Abrir" faz depois de o usuário escolher o arquivo (separado do seletor, que é o nativo do
+     * sistema, para os roteiros de teste abrirem um save sem diálogo).
+     */
+    void openFile(Path file) {
         try {
-            BoardStorage.LoadedBoard loaded = storage.load(file.toPath());
+            BoardStorage.LoadedBoard loaded = storage.load(file);
             Path folder = loaded.folder() == null ? null : loaded.folder().toAbsolutePath().normalize();
             if (folder != null) {
                 // O nome do board principal é o da pasta: renomeá-la no Explorer vale ao reabrir.
                 loaded.board().setName(folderName(folder));
             }
-            showBoard(loaded.board(), folder, loaded.isLegacy() ? file.toPath() : null);
+            showBoard(loaded.board(), folder, loaded.isLegacy() ? file : null);
         } catch (IOException e) {
             showError("Não foi possível abrir o board.", e);
         }
@@ -294,8 +319,54 @@ public class MainController {
         // e nunca sobrescreve o arquivo antigo.
         if (currentFolder == null) {
             saveAs();
+        } else if (nothingToSave()) {
+            window.showStatusInfo(NOTHING_TO_SAVE);
         } else {
             saveTo(currentFolder);
+        }
+    }
+
+    /**
+     * Um save em pasta que já está no disco igual ao que o app gravaria agora: não há o que salvar, e o arquivo
+     * (e a data dele) fica como está. Só vale quando todas estas coisas são verdade:
+     * <ul>
+     *   <li>o JSON de agora é igual à linha de base ({@link #savedJson}): comparar o conteúdo faz o desfazer que
+     *       volta ao estado salvo também contar como "sem mudanças";</li>
+     *   <li>não há imagem inserida esperando para ir a {@code imagens/}: ela só é copiada ao salvar, mesmo com o
+     *       JSON igual (inserir e desfazer deixa o card fora do JSON, mas o arquivo da imagem continua pendente);</li>
+     *   <li>o {@code board.json} ainda existe: apagado ou levado embora por fora, "sem alterações" enganaria, e
+     *       o {@code Ctrl+S} tem de recriá-lo.</li>
+     * </ul>
+     * Board novo e {@code .json} antigo (sem pasta) nem chegam aqui: vão para o "Salvar como". E o "Salvar
+     * como" não passa por esta checagem: grava sempre.
+     */
+    private boolean nothingToSave() {
+        return Files.isRegularFile(currentFolder.resolve(BoardStorage.BOARD_FILE))
+                && !images.hasPendingImages()
+                && unchangedSinceBaseline();
+    }
+
+    /** O JSON do board principal agora é o da linha de base? */
+    private boolean unchangedSinceBaseline() {
+        return storage.serialize(navigation.getRoot()).equals(savedJson);
+    }
+
+    /** Logo antes de a tela trocar de board: guarda se, até aqui, nada tinha mudado desde a linha de base. */
+    private void rememberIfUnchanged() {
+        unchangedBeforeShow = unchangedSinceBaseline();
+    }
+
+    /**
+     * Logo depois de a tela mostrar um board: se nada tinha mudado antes, o que mudou agora foi o app, não o
+     * usuário, e a linha de base acompanha. O caso real: os cards de um board aninhado só são ajustados ao texto
+     * (fonte e altura, {@link CardTextFitController}) quando ele aparece pela primeira vez, e um mapa gerado por
+     * outra ferramenta, com cards pequenos demais, cresce nessa hora. Sem isto, abrir o mapa, olhar os boards de
+     * dentro e apertar {@code Ctrl+S} regravaria o arquivo sem nenhuma edição. Se havia uma edição antes (o JSON
+     * já era diferente), a linha de base não anda, e o salvar grava tudo, o ajuste junto.
+     */
+    private void absorbAutomaticChanges() {
+        if (unchangedBeforeShow) {
+            savedJson = storage.serialize(navigation.getRoot());
         }
     }
 
@@ -306,10 +377,11 @@ public class MainController {
         startInCurrentLocation(chooser);
         // Com o mesmo nome da pasta atual o seletor "entraria" nela em vez de escolher um nome novo.
         chooser.setInitialFileName(currentFolder != null ? displayName() + " - cópia" : displayName());
-        File file = chooser.showSaveDialog(stage);
+        File file = saveAsDialog.show(chooser);
         if (file == null) {
             return;
         }
+        // Grava sempre, mesmo sem mudanças: quem quer uma cópia (ou regravar o arquivo) usa o "Salvar como".
         Path folder = folderFrom(file.toPath());
         if (folder.equals(currentFolder)) {
             saveTo(folder);
@@ -364,6 +436,7 @@ public class MainController {
         }
         currentFolder = folder;
         legacyFile = null;
+        savedJson = storage.serialize(board); // a nova linha de base: o que acabou de ir para o arquivo
         images.saved(folder);
         updateTitle();
         removeUnusedImages(folder, board);
@@ -483,7 +556,7 @@ public class MainController {
         return file == null ? null : Files.readAllBytes(file);
     }
 
-    /** Mostra o diálogo de salvar das exportações (PNG, SVG) e devolve o arquivo escolhido ou {@code null}. */
+    /** Mostra um diálogo de salvar (exportações PNG e SVG, "Salvar como") e devolve o arquivo escolhido ou {@code null}. */
     @FunctionalInterface
     public interface ExportDialog {
         File show(FileChooser chooser);
@@ -498,6 +571,20 @@ public class MainController {
         this.exportDialog = dialog == null ? chooser -> chooser.showSaveDialog(stage) : dialog;
     }
 
+    /**
+     * Troca o diálogo do "Salvar como" (o mesmo tipo do das exportações). Só para os roteiros de teste, pelo
+     * mesmo motivo de {@link #setExportDialog}: devolver um arquivo (ou {@code null}, que cancela) no lugar de
+     * abrir o seletor nativo.
+     */
+    public void setSaveAsDialog(ExportDialog dialog) {
+        this.saveAsDialog = dialog == null ? chooser -> chooser.showSaveDialog(stage) : dialog;
+    }
+
+    /** As imagens do board (usado pelos roteiros de teste, que simulam uma imagem inserida e ainda não salva). */
+    ImageController getImages() {
+        return images;
+    }
+
     private void showBoard(Board board, Path folder, Path legacy) {
         presentation.stop(); // um board novo ou aberto não pode aparecer dentro da apresentação
         history.clear();
@@ -506,6 +593,7 @@ public class MainController {
         activeTool.set(Tool.SELECT);
         currentFolder = folder;
         legacyFile = legacy;
+        savedJson = storage.serialize(board); // a linha de base do "Salvar": o board como acabou de ser aberto
         updateTitle();
     }
 

@@ -46,6 +46,8 @@ public class MainWindow extends BorderPane {
     /** Aviso curto e passageiro na barra de status ({@link #showStatusMessage}). */
     private final Label statusMessage = new Label();
     private final PauseTransition statusMessageTimer = new PauseTransition(Duration.seconds(5));
+    /** Classe de estilo do aviso neutro ({@link #showStatusInfo}); sem ela o aviso é o comum, em vermelho. */
+    private static final String STATUS_INFO_CLASS = "status-info";
     private static final PseudoClass PRESENTING = PseudoClass.getPseudoClass("presenting");
     /** Apresentação (tela cheia) ligada: some tudo que é de edição (ver a descrição da classe). */
     private final BooleanProperty presenting = new SimpleBooleanProperty(this, "presenting", false);
@@ -183,6 +185,20 @@ public class MainWindow extends BorderPane {
      * como uma caixa de diálogo.
      */
     public void showStatusMessage(String text) {
+        statusMessage.getStyleClass().remove(STATUS_INFO_CLASS);
+        statusMessage.setText(text);
+        statusMessageTimer.playFromStart();
+    }
+
+    /**
+     * Como {@link #showStatusMessage}, em tom neutro: o aviso comum sai em vermelho (é o de "card travado não
+     * foi excluído"), e este serve para só informar que não havia nada a fazer, como "Sem alterações para
+     * salvar.". Mesmo lugar, mesmo tempo na tela; o próximo aviso comum volta ao vermelho.
+     */
+    public void showStatusInfo(String text) {
+        if (!statusMessage.getStyleClass().contains(STATUS_INFO_CLASS)) {
+            statusMessage.getStyleClass().add(STATUS_INFO_CLASS);
+        }
         statusMessage.setText(text);
         statusMessageTimer.playFromStart();
     }

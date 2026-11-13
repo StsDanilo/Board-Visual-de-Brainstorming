@@ -15,7 +15,8 @@
 > (`Shift+2`) e a busca de texto (`Ctrl+F`), no board da tela ou em todos os boards; o modo apresentação (`F5`):
 > o board em tela cheia, sem barras nem menu, só para ver e navegar, passando de um board ao outro como slides; e a
 > exportação do board atual para SVG (vetorial, escrito a partir do modelo, com as quebras de linha da tela); e as setas
-> de e para as seções (card→seção, seção→card e seção→seção; só não se cria uma entre a seção e o que está dentro dela).
+> de e para as seções (card→seção, seção→card e seção→seção; só não se cria uma entre a seção e o que está dentro dela); e o
+> salvar (`Ctrl+S`) que não regrava o `board.json` quando nada mudou desde que o board foi aberto ou salvo.
 
 Este documento está organizado em **níveis de profundidade**. Cada nível pressupõe os anteriores,
 mas você pode parar em qualquer um:
@@ -162,7 +163,7 @@ board tem um **id único na árvore** (`Board.getId()`), que é como o link para
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `MainWindow` | Layout da janela: menu (Arquivo: novo, abrir, salvar, salvar como, exportar PDF, PNG e SVG, os dois últimos também com fundo transparente; Editar: desfazer, refazer, recortar, copiar, colar, selecionar tudo, Buscar...; Exibir: redefinir visualização, ajustar tudo à tela, ajustar à seleção; com os aceleradores), área do canvas (com a barra de ferramentas e a caixa de busca por cima), barra de status (com avisos curtos e passageiros, `showStatusMessage`). O menu Exibir tem também **Apresentar** (`F5`). A propriedade `presentingProperty` (apresentação, 3.27) esconde o menu, a barra de ferramentas e a barra de status por binding (visible e managed), liga a pseudo-classe `:presenting` e põe o `BoardView` em leitura; embaixo, no meio, fica o aviso discreto da apresentação (`showPresentationNotice`). |
+| `MainWindow` | Layout da janela: menu (Arquivo: novo, abrir, salvar, salvar como, exportar PDF, PNG e SVG, os dois últimos também com fundo transparente; Editar: desfazer, refazer, recortar, copiar, colar, selecionar tudo, Buscar...; Exibir: redefinir visualização, ajustar tudo à tela, ajustar à seleção; com os aceleradores), área do canvas (com a barra de ferramentas e a caixa de busca por cima), barra de status (com avisos curtos e passageiros: `showStatusMessage`, em vermelho, e `showStatusInfo`, neutro, para o que só informa, como "Sem alterações para salvar."). O menu Exibir tem também **Apresentar** (`F5`). A propriedade `presentingProperty` (apresentação, 3.27) esconde o menu, a barra de ferramentas e a barra de status por binding (visible e managed), liga a pseudo-classe `:presenting` e põe o `BoardView` em leitura; embaixo, no meio, fica o aviso discreto da apresentação (`showPresentationNotice`). |
 | `BoardView` | O canvas: pan/zoom, camadas (seções numa camada atrás das setas), cria/remove `CardView`/`ConnectionView` quando o board muda, mantém os `CardView`s na ordem de empilhamento (sem recriá-los), seleção, caixa de seleção (seção só inteira), posição da barra flutuante, "caber tudo / a seleção" (`fitAll`, `fitSelection`), destaque e "revelar" dos resultados da busca (`setSearchHighlights`, `revealCard`, `revealConnection`). `setPresenting` (3.27): nada se seleciona, sem barra flutuante nem alças, textos dos cards só de leitura; `fitAllForPresentation` enquadra com as folgas da apresentação. |
 | `CardView` | Desenho de um card: fundo com a silhueta do formato, imagem no topo (cards de imagem, ou o aviso "Imagem não encontrada"), campo de texto, marcadores (clipe do link, seta do link para outro board, com o estado "quebrado"), alça de conexão, cadeado de card travado (`:locked`, só na tela). Seção: fundo translúcido sem clique, anel da borda e faixa do título que pegam o clique, título de uma linha com reticências (`:frame`, 3.23); `hitsScenePoint` diz se um ponto pega o card. `setReadOnly` (apresentação, 3.27): o texto não se edita nem recebe foco. |
 | `CardImageLoader` | Interface "nome do arquivo → imagem carregada": a view não sabe onde as imagens moram; o controller sabe. |
@@ -193,8 +194,8 @@ board tem um **id único na árvore** (`Board.getId()`), que é como o link para
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `MainController` | Monta e conecta tudo (recebe de fora quem abre links no navegador); ações de arquivo (novo, abrir, salvar, salvar como em pasta, limpeza de `imagens/`, exportar PDF, exportar PNG e SVG do board atual); desfazer/refazer do menu. `setExportDialog` troca o diálogo de salvar do PNG e do SVG (só os roteiros de teste usam, 3.28). Na apresentação as ações de arquivo e de edição do menu são ignoradas (`unlessPresenting`), os itens ficam desabilitados e criar ou abrir um board encerra a apresentação (3.27). |
-| `ImageController` | Imagens: inserir (ferramenta Imagem, colar a imagem do sistema, arrastar arquivo), pasta de trabalho das imagens ainda não salvas, carregar a imagem de cada card (com cache); diz ao `ClipboardController` onde as imagens do board atual ficam (`ImageSpace`). |
+| `MainController` | Monta e conecta tudo (recebe de fora quem abre links no navegador); ações de arquivo (novo, abrir, salvar, salvar como em pasta, limpeza de `imagens/`, exportar PDF, exportar PNG e SVG do board atual); desfazer/refazer do menu. O **salvar** (`Ctrl+S`) guarda uma **linha de base** (o JSON do board principal logo depois de abrir e de cada salvamento, `savedJson`) e só grava se o JSON de agora for diferente dela, se houver imagem esperando para entrar em `imagens/` ou se o `board.json` tiver sumido; senão mostra "Sem alterações para salvar." (3.9). `setExportDialog` troca o diálogo de salvar do PNG e do SVG, e `setSaveAsDialog` o do "Salvar como" (só os roteiros de teste usam, 3.28); `openFile` é o "Abrir" depois do seletor, para os testes abrirem sem diálogo. Na apresentação as ações de arquivo e de edição do menu são ignoradas (`unlessPresenting`), os itens ficam desabilitados e criar ou abrir um board encerra a apresentação (3.27). |
+| `ImageController` | Imagens: inserir (ferramenta Imagem, colar a imagem do sistema, arrastar arquivo), pasta de trabalho das imagens ainda não salvas (`hasPendingImages` diz se há arquivo esperando nela: a pasta existe mesmo vazia depois de qualquer salvamento), carregar a imagem de cada card (com cache); diz ao `ClipboardController` onde as imagens do board atual ficam (`ImageSpace`). |
 | `ClipboardController` | Copiar, recortar e colar cards (3.25): a cópia da sessão (`CardClip`), a colagem num passo do desfazer, a regra imagem do sistema × cards copiados, os itens do menu Editar e dos menus de clique direito (card e fundo). |
 | `CanvasController` | Mouse no fundo (inclusive o meio vazio de uma seção): pan, zoom, caixa de seleção, criar card (e seção). |
 | `CardDragController` | Mouse no card: selecionar, Shift+clique, arrastar (inclusive em grupo; travados ficam parados), com alinhamento. Clicar não muda a ordem de empilhamento. Arrastar uma seção leva os cards de dentro (`draggedCards`); as seções só são referência de alinhamento quando o gesto envolve uma seção (`alignmentReferences`). |
@@ -207,7 +208,7 @@ board tem um **id único na árvore** (`Board.getId()`), que é como o link para
 | `LockController` | Travar/destravar a seleção: botão de cadeado (com estado misto), item "Travar"/"Destravar" no menu, `Ctrl+L`; um passo no desfazer (3.22). |
 | `TextEditController` | Registra a edição de texto no histórico (sessões de edição); duplo clique num card de imagem abre a legenda, e no título de uma seção abre o título (`Enter` termina). |
 | `PanelController` | Abrir/fechar painéis, itens da lista, troca de modo com confirmação. Na apresentação o painel abre só para leitura, sem selecionar o card nem focar campos, e não troca de modo (3.27). |
-| `NavigationController` | Boards aninhados: entrar, voltar, ir direto a um nível, pular para qualquer board da árvore pelo id (`jumpTo`, usado pelo link para outro board e pela busca); avisa quem se registra (`addOnBoardShown`) quando o board da tela muda; guarda o board principal e sabe qual board está na tela e o caminho de nomes até ele. Mostra o resultado; a pilha fica no `NavigationPath`. `viewStates` / `restoreViewStates` guardam e devolvem a visão (pan e zoom) de cada board da pilha: a apresentação usa ao entrar e ao sair (3.27). |
+| `NavigationController` | Boards aninhados: entrar, voltar, ir direto a um nível, pular para qualquer board da árvore pelo id (`jumpTo`, usado pelo link para outro board e pela busca); avisa quem se registra (`addOnBoardShown`) quando o board da tela muda, e logo antes (`addBeforeBoardShown`: o salvar compara o modelo de antes e de depois, 3.9); guarda o board principal e sabe qual board está na tela e o caminho de nomes até ele. Mostra o resultado; a pilha fica no `NavigationPath`. `viewStates` / `restoreViewStates` guardam e devolvem a visão (pan e zoom) de cada board da pilha: a apresentação usa ao entrar e ao sair (3.27). |
 | `NavigationPath` | A pilha de níveis da navegação, sem tela (testável): entrar, voltar, ir a um nível, pular (`jumpTo` reconstrói o caminho real do destino e guarda a pilha de origem para o voltar). |
 | `ViewFitController` | Shift+1 / Shift+2: ajusta pan e zoom para caber todos os cards / a seleção (3.8), com os avisos da barra de status. A conta é do `alignment/ViewFit`. |
 | `SearchController` | Busca de texto (3.26): abre e fecha a caixa, refaz a busca ao digitar, destaca, anda com Enter / Shift+Enter, centraliza, vai a outro board pelo `jumpTo`; barra o `Ctrl+F` durante a edição de texto (filtro de janela). |
@@ -241,7 +242,7 @@ e de reaproveitar — o mesmo alinhamento serve ao arrastar e ao redimensionar (
 | Arquivo | Responsabilidade |
 |---|---|
 | `BoardFileFormat` | Records que espelham exatamente o `board.json`; as constantes de versão (2 = save em pasta). |
-| `BoardStorage` | Converte `Board` ⇄ JSON; grava o save em pasta com segurança (imagens antes do JSON); abre pasta, `board.json` ou `.json` antigo; diz se um destino de "salvar como" está livre. |
+| `BoardStorage` | Converte `Board` ⇄ JSON; grava o save em pasta com segurança (imagens antes do JSON); abre pasta, `board.json` ou `.json` antigo; diz se um destino de "salvar como" está livre. `serialize` devolve o texto exato que o salvar grava, sem tocar em disco (o `save` grava esse mesmo texto): é com ele que o `Ctrl+S` sabe se algo mudou (3.9). |
 | `BoardImages` | A pasta `imagens/` do save: copiar arquivos para ela (todos, ou um só: `copyFile`), achar um arquivo pelo nome (recusando nomes com pasta) e remover os que nenhum card usa. |
 | `ClipboardImages` | As imagens dos cards copiados: guardadas numa pasta temporária ao copiar e entregues ao colar só se o board de destino ainda não as tem (3.25). |
 | `ImageImporter` | Traz uma imagem (arquivo ou imagem em memória) para uma pasta de imagens: confere o formato, reduz se passar de 2000 px, nome novo `<uuid>.png/.jpg`. |
@@ -604,8 +605,9 @@ preferir, `BoardStorage.load` já aceita uma pasta direto: basta um item de menu
 
 ### Salvar e Salvar como
 
-- **Salvar** (`Ctrl+S`) grava na pasta do save atual. Board novo, ou aberto de um `.json` antigo, ainda
-  não tem pasta: cai no "Salvar como". O `.json` antigo **nunca é sobrescrito**.
+- **Salvar** (`Ctrl+S`) grava na pasta do save atual, **se algo mudou** (ver "Salvar sem mudanças", abaixo).
+  Board novo, ou aberto de um `.json` antigo, ainda não tem pasta: cai no "Salvar como". O `.json` antigo
+  **nunca é sobrescrito**.
 - **Salvar como** (`Ctrl+Shift+S`) usa o seletor de arquivo só para escolher onde e com que nome: o nome
   digitado vira o nome da **pasta** (um `.json` digitado no fim é descartado). A sugestão é o nome do
   board; num save já em pasta, `<nome> - cópia` (com o nome igual o Windows "entraria" na pasta em vez de
@@ -619,6 +621,52 @@ preferir, `BoardStorage.load` já aceita uma pasta direto: basta um item de menu
 - **Imagens a trazer** (`BoardStorage.save(board, pasta, origens)`): a pasta de trabalho com as imagens
   inseridas desde o último salvamento (3.17) e, no "Salvar como", também a `imagens/` do save atual.
   Board novo e board vindo de `.json` antigo não têm `imagens/` de origem: só a pasta de trabalho.
+
+### Salvar sem mudanças
+
+Abrir um mapa e apertar `Ctrl+S` sem editar nada **não regrava** o `board.json`: o arquivo e a data dele
+ficam como estavam, e a barra de status mostra, por uns segundos, **"Sem alterações para salvar."** (num
+tom neutro, `MainWindow.showStatusInfo`; o aviso comum da barra, `showStatusMessage`, é vermelho). Assim a
+data do arquivo quer dizer "você realmente editou", e um mapa gerado por outra ferramenta (que escreve
+`=` sem escape, enquanto o Gson do app escreve `=`) não é reescrito só por ter sido aberto e salvo.
+
+**Como o app sabe que nada mudou: compara conteúdo, não arquivo.** `BoardStorage.serialize(board)` devolve o
+texto exato que o salvar gravaria (a árvore inteira de boards, o mesmo `toData` + Gson; o `save` grava
+esse mesmo texto, então os dois não se afastam). O `MainController` guarda esse texto como **linha de base**
+(`savedJson`) em dois momentos, **logo depois de abrir** o board e **logo depois de cada salvamento bem-sucedido**, e o
+`Ctrl+S` compara o texto de agora com ele. Não se comparam os bytes do arquivo (a ferramenta que o gerou
+pode ter escapado diferente) nem a data dele, e nada é guardado no disco. Consequências:
+
+- **Desfazer até o estado salvo conta como "sem mudanças"** (o conteúdo é o mesmo), e refazer, ou desfazer
+  *depois* de salvar, conta como mudança (o arquivo ainda tem o estado de antes).
+- **Mexer na vista não é mudança:** pan, zoom, seleção e ferramenta não estão no JSON (`BoardData` não guarda
+  zoom nem posição da tela).
+- **Mudar um board aninhado conta**, em qualquer profundidade e esteja a tela onde estiver: o texto é o da
+  árvore inteira, a partir do board principal.
+
+**O que continua gravando sempre**, sem passar por essa comparação:
+
+| Caso | Por quê |
+|---|---|
+| "Salvar como" (`Ctrl+Shift+S`), na pasta atual ou em outra | É o jeito explícito de pedir uma gravação (cópia, ou regravar o arquivo) |
+| Board nunca salvo | Cai no "Salvar como" (não há pasta) |
+| `.json` antigo aberto | Idem; e o arquivo antigo nunca é tocado |
+| Há imagem esperando para entrar em `imagens/` | A imagem só é copiada ao salvar, mesmo com o JSON igual (`ImageController.hasPendingImages`) |
+| O `board.json` não existe mais na pasta | Apagado ou levado por fora: dizer "sem alterações" enganaria; o `Ctrl+S` o recria |
+
+**O ajuste automático dos boards de dentro não é edição.** Os cards de um board aninhado só são ajustados
+ao texto (fonte e altura, 3.14) quando o board aparece pela primeira vez, e um mapa de outra ferramenta com
+cards pequenos demais cresce nessa hora (visto: 60 × 30 virou 60 × 248). Como isso muda o modelo sem ninguém
+ter editado, a `NavigationController` avisa **antes** (`addBeforeBoardShown`) e **depois** (`addOnBoardShown`)
+de cada troca de board: se o JSON ainda era igual à linha de base antes, a linha de base é refeita depois.
+Se já havia uma edição antes, não é: o salvar grava tudo, o ajuste junto. (O board principal é ajustado ao
+abrir, antes da linha de base, e não precisa disso.)
+
+**Limites conhecidos.** (1) Uma edição, depois entrar num board aninhado, depois desfazer a edição, deixa
+o JSON diferente da linha de base só pelo ajuste automático, e o `Ctrl+S` grava uma vez (inofensivo: o
+arquivo passa a ter os cards ajustados). (2) Se outra ferramenta mudar o `board.json` enquanto o app está
+aberto, o `Ctrl+S` sem edição não o sobrescreve (a linha de base é a do app), e o `Ctrl+S` depois de uma
+edição sobrescreve, como sempre. (3) Não há marcador de "não salvo" no título da janela (fora do escopo).
 
 ### Ordem de gravação (por que é segura)
 
@@ -3113,6 +3161,10 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | Marcadores desenhados no SVG; link externo como `<a>` no card todo (seção: só no marcador); link para outro board só desenhado | Deixar os marcadores de fora; `<a href="#…">` para o board | Igual ao PNG e ao PDF; o SVG tem um board só, então o atalho não tem destino |
 | Sombra aproximada com filtro SVG 1.1 | `feDropShadow` (SVG 2); sem sombra | Os editores (Inkscape) entendem os filtros 1.1; sem sombra o board fica chapado |
 | Diálogo de salvar das exportações trocável (`setExportDialog`) | Roteiro dirigindo o seletor nativo com o `Robot` | O `Robot` já clicou fora do app em tarefas anteriores; o roteiro confere o seletor montado sem entrada do sistema |
+| "Mudou?" = o JSON que o app gravaria agora × o JSON da linha de base (tirada ao abrir e a cada salvamento) | Comparar os bytes ou a data do arquivo; um marcador `*` de "não salvo" no título; um contador de edições | A data do arquivo passa a querer dizer "você editou"; um mapa de outra ferramenta (`=` sem escape) aberto e não editado não é reescrito; desfazer até o estado salvo conta como sem mudanças; nada novo no disco (3.9) |
+| Sem mudanças: aviso neutro "Sem alterações para salvar." e arquivo intocado | Gravar mesmo assim; ficar em silêncio | O `Ctrl+S` por reflexo dá resposta, sem mexer na data; o aviso comum da barra é vermelho (alerta), então o neutro tem estilo próprio (`status-info`) |
+| "Salvar como", board nunca salvo, `.json` antigo e imagem pendente gravam sempre; `board.json` sumido também | Pular o salvar sempre que o JSON for igual | São os pedidos explícitos de gravar, ou casos em que o arquivo ou a imagem ainda não estão no disco (3.9) |
+| O ajuste automático dos cards de um board aninhado, ao aparecer, entra na linha de base se nada tinha mudado antes | Contá-lo como edição; ajustar todos os boards ao abrir | Abrir, olhar os boards de dentro e apertar `Ctrl+S` não pode regravar; ajustar tudo ao abrir duplicaria a regra do `CardTextFitController` (3.9) |
 
 ## B. Armadilhas conhecidas
 
@@ -3308,7 +3360,7 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 66. **Espaço entre `<tspan>` vira texto.** Com quebras de linha e recuo entre os `tspan` de um `<text>`, o SVG trata os espaços como parte do texto
     (alarga o bloco centralizado). O `SvgExporter` grava cada `<text>` numa linha só, com o `xml:space="preserve"` só dentro de cada `tspan`.
 67. **Seletor de arquivo nativo num roteiro.** Sem mouse e teclado do sistema não dá para usá-lo: o roteiro troca o diálogo
-    (`MainController.setExportDialog`) e confere o `FileChooser` montado. O aviso de board vazio (`Alert.showAndWait`) é aberto com
+    (`MainController.setExportDialog`; para o "Salvar como", `setSaveAsDialog`) e confere o `FileChooser` montado. O aviso de board vazio (`Alert.showAndWait`) é aberto com
     `Platform.runLater(item::fire)` (sem esperar) e fechado pelo botão OK dele num segundo `runLater`.
 68. **Seta com seção: a regra do "dentro" depende da posição, e a posição muda depois de a seta existir.** O `Board.addConnection`
     recusa a seta *nova* entre a seção e algo que está dentro dela (`Frames.areNested`), mas arrastar um card para dentro da seção
@@ -3320,13 +3372,20 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 69. **O brilho do destino da seta mancha a seção.** `.card-view:connection-target .card` tem `-fx-effect` (sombra azul), e a seção tem o fundo
     translúcido num filho do `body` (`frameFill`): a sombra do `body` inteiro atravessa esse fundo e a área toda fica cinza-azulada. A seção
     usa o anel azul da seleção, sem efeito (`.card.shape-frame` do destino no `app.css`; o `FrameConnectionViewTest` confere o `effect` nulo).
+70. **Salvar sem mudanças: três pegadinhas.** (a) `ImageController.pendingImagesDir()` devolve a pasta de trabalho **mesmo vazia** (depois de
+    um salvamento ela só é esvaziada, não apagada): usá-la como "há imagem pendente" faria todo `Ctrl+S` gravar, para sempre, depois da primeira
+    imagem. A pergunta certa é `hasPendingImages()` (há arquivo dentro). (b) O ajuste automático dos cards de um board aninhado muda o modelo
+    quando o board aparece pela primeira vez, **depois** da linha de base: sem os ganchos `addBeforeBoardShown` / `addOnBoardShown`, ver os boards de
+    dentro faria o `Ctrl+S` regravar sem edição (3.9). Quem mexer em como os boards são mostrados deve manter os dois ganchos. (c) A linha de base é
+    o `BoardStorage.serialize`, não os bytes do arquivo: o Gson escapa `=`, `<`, `>`, `&` e `'` (`=`...) e uma ferramenta externa não, então
+    comparar arquivo com texto daria "mudou" sempre. O `save` grava o `serialize`; se um dia gravar outra coisa, o `BoardStorageSerializeTest` falha.
 
 ## C. Testes
 
-### Automatizados (`mvn test`) — 664 testes, sem abrir janela
+### Automatizados (`mvn test`) — 685 testes, sem abrir janela
 
 (O `BoardRendererPngTest`, o `FrameViewTest`, o `ConnectionViewTest`, o `ConnectionEditControllerTest` e o
-`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
+`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
 
 | Classe | Cobre |
 |---|---|
@@ -3393,6 +3452,8 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | `FrameConnectionPasteTest` | (JavaFX, `ClipboardController` de verdade, área de transferência falsa) duas seções copiadas juntas colam com a seta entre elas (texto e estilo) num passo do desfazer, e o refazer a traz de volta; a seta que ficou "dentro" de uma seção não vai na colagem (os cards colam) |
 | `FrameConnectionControllerTest` | (JavaFX, `BoardView` e `ConnectionController` de verdade, CSS do app, eventos de mouse do próprio JavaFX) ferramenta Conexão: do card ao título da seção cria a seta (estilo da ferramenta, destaque do destino, um passo no desfazer, refazer); do título da seção a um card (o clique é consumido: a seção não é arrastada); entre duas seções e a de volta; pela borda da seção; soltar no meio vazio não liga; seção e o que está dentro dela (card, seção dentro de seção, nos dois sentidos) não ligam, não destacam e não criam passo; repetida não cria segunda, a contrária cria; ferramenta Selecionar: a alça da seção aparece (o CSS não a esconde mais) e começa a seta, a alça de um card termina no título de uma seção, apertar o título fora da alça não é consumido |
 | `FrameConnectionViewTest` | (JavaFX de verdade, CSS do app) a seta fica na camada acima das seções e abaixo dos cards (camadas irmãs, na ordem); a ponta acompanha a seção ao mover e redimensionar; selecionar e excluir a seta entre seções e o desfazer; a seção como destino da seta fica sem brilho (o card comum tem); PNG: a seta passa por cima do fundo de uma seção, um card cobre o começo dela e ela continua no vão |
+| `BoardStorageSerializeTest` | (Java puro) `serialize` devolve exatamente o texto que o `save` grava no arquivo, e não grava nada em disco; o mesmo board dá o mesmo texto e qualquer mudança (texto e posição de card, cadeado, texto da seta, link, card removido, texto de card de um board filho e de um neto, card novo no filho) dá outro; um arquivo de outra ferramenta com `=`, `<` e `&` sem escape é escrito pelo app com escape (`=`), e o texto é estável (gravar, abrir e serializar de novo) |
+| `SaveWithoutChangesTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; "Abrir" por `openFile`, seletor do "Salvar como" trocado por `setSaveAsDialog`; o arquivo "intacto" é conferido pelos bytes **e** pela data, recuada para 2001 antes de cada `Ctrl+S`) abrir e salvar sem editar (pelo item de menu) deixa o arquivo igual e mostra o aviso; um `board.json` escrito à mão com `=` sem escape também; pan, zoom e seleção não são mudança; `board.json` apagado é recriado; editar grava e um segundo salvar sem editar não grava; cada edição nova grava de novo; desfazer até o estado salvo não grava, refazer grava, e desfazer depois de salvar grava; mudança em board filho e neto conta (com a tela no principal ou no filho); o ajuste automático de um card pequeno demais ao entrar num board aninhado não é edição, mas uma edição feita antes ou depois dele é; "Salvar como" grava sempre (mesma pasta e pasta nova) e a cópia depois não regrava; board nunca salvo e `.json` antigo seguem para o "Salvar como" (o antigo nunca é tocado); imagem pendente grava mesmo com o JSON igual e, depois, não regrava; pasta de trabalho vazia não é imagem pendente; o aviso é neutro e o aviso comum segue vermelho |
 | `FrameConnectionExportTest` | (Java puro) SVG: uma seta por seta do board, linha da borda de uma seção à da outra (menos a ponta, nos quatro estilos: ponta dupla, tracejada, sem ponta), camadas na ordem seções, setas, textos das setas, cards; PDF: o texto das setas card→seção e seção→seção fica buscável e no meio da seta |
 
 Tudo que é **lógica** (modelo, geometria, histórico, persistência) é testável sem interface — é o
@@ -3626,6 +3687,15 @@ no repositório (dependem de tela, foco do sistema operacional e tempo). Liçõe
   achou seis diferenças que viraram regras (4.6): métrica `LOGICAL_VERTICAL_CENTER`, arredondamento, borda das silhuetas, espaço pendurado, caixa do texto
   da seta e kerning (antes delas, 1,17% dos pixels). **Não validado:** Inkscape e Figma (não instalados), o seletor nativo de arquivo (trocado), o mouse e
   as teclas físicas, e o `mvn javafx:run` aberto à mão.
+
+- **Salvar sem mudanças** (3.9) foi validado pelos 21 testes do Maven (`SaveWithoutChangesTest`, com a janela montada de verdade e sem exibir, e
+  `BoardStorageSerializeTest`; o arquivo é conferido pelos bytes e pela data de modificação) e por **defeitos propositais numa cópia do código: 23 de 24
+  pegos**. O que sobreviveu é o ramo defensivo de `ImageController.hasPendingImages` que trata um erro de E/S ao listar a pasta de trabalho (só
+  acontece se o disco falhar entre duas chamadas seguidas; ele faz o salvar gravar, o lado seguro). Uma das mutações, comparar só o tamanho do JSON, só
+  foi pega porque a variante com guarda de nulo foi aplicada à parte: a primeira caía num `NullPointerException` na construção, que derrubava tudo sem provar nada.
+  Não houve roteiro com a janela real. **Não validado:** o `Ctrl+S` físico (os testes disparam o item de menu "Salvar", que tem o mesmo `onAction`), o seletor
+  nativo do "Salvar como" e do "Abrir" (trocado e contornado), a cor do aviso numa janela exibida (o teste confere o `textFill` já resolvido pelo CSS numa cena
+  não exibida) e o `mvn javafx:run` aberto à mão.
 
 Se quiser trazê-los para o projeto, o caminho padrão é **TestFX** (biblioteca de testes de interface
 para JavaFX), em um perfil Maven separado para não rodar no `mvn test` comum.

@@ -214,7 +214,10 @@ MeuBoard/
 - Se uma imagem sumir da pasta, o card mostra "Imagem não encontrada" e guarda a referência: devolver o
   arquivo faz a imagem voltar.
 
-- **Salvar como** (`Ctrl+Shift+S`): o nome digitado vira o nome da pasta.
+- **Salvar** (`Ctrl+S`): grava só se algo mudou desde que o board foi aberto ou salvo. Sem mudanças, a barra de status avisa
+  "Sem alterações para salvar." e o arquivo não é tocado (a data dele continua a da última edição de verdade); desfazer até o
+  estado salvo conta como sem mudanças. Mexer só na visão (pan, zoom) ou na seleção não é mudança.
+- **Salvar como** (`Ctrl+Shift+S`): o nome digitado vira o nome da pasta e grava sempre.
 - Links dos cards ficam no `board.json`; um endereço que não seja `http(s)` (arquivo editado à mão)
   é descartado ao abrir. O link para outro board guarda o id do board de destino (mantido ao abrir
   mesmo que o destino não exista mais).

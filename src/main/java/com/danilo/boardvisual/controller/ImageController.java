@@ -113,6 +113,23 @@ public class ImageController implements ClipboardController.ImageSpace {
         return workDir != null && Files.isDirectory(workDir) ? workDir : null;
     }
 
+    /**
+     * Há imagem inserida desde o último salvamento esperando para entrar em {@code imagens/}? Não basta a
+     * pasta de trabalho existir: depois de salvar ou de abrir outro board ela só é esvaziada, não apagada
+     * ({@link #pendingImagesDir()} continua devolvendo-a), então aqui conta se há algum arquivo dentro.
+     */
+    public boolean hasPendingImages() {
+        Path dir = pendingImagesDir();
+        if (dir == null) {
+            return false;
+        }
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.anyMatch(Files::isRegularFile);
+        } catch (IOException | UncheckedIOException e) {
+            return true; // sem conseguir ver a pasta, o certo é salvar (quem copia as imagens acusa o erro)
+        }
+    }
+
     /** O board acabou de ser salvo em {@code folder}: as imagens pendentes já estão lá. */
     public void saved(Path folder) {
         saveFolder = folder;
