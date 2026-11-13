@@ -10,7 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * O invariante das camadas no {@link Board}: seções (frames) sempre abaixo dos
- * cards comuns, ao criar, reordenar, desfazer; e seções sem setas.
+ * cards comuns, ao criar, reordenar, desfazer; e a seta entre a seção e o card de dentro, que é recusada
+ * (as outras setas de e para seções estão no {@code FrameConnectionTest}).
  */
 class FrameLayersTest {
 
@@ -151,13 +152,13 @@ class FrameLayersTest {
     }
 
     @Test
-    void framesHaveNoArrows() {
+    void aSectionAndTheCardInsideItCannotHaveAnArrowButOrdinaryCardsCan() {
         Card f = frame("F");
         Card a = card("a");
         Card b = card("b");
 
-        assertTrue(board.connect(f, a).isEmpty(), "da seção para um card");
-        assertTrue(board.connect(a, f).isEmpty(), "de um card para a seção");
+        assertTrue(board.connect(f, a).isEmpty(), "da seção para o card que está dentro dela");
+        assertTrue(board.connect(a, f).isEmpty(), "do card de dentro para a seção");
         assertFalse(board.addConnection(new Connection(a, f)));
         assertTrue(board.connect(a, b).isPresent(), "cards comuns continuam ligando");
         assertEquals(1, board.getConnections().size());
