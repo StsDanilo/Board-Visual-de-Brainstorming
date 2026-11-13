@@ -25,7 +25,6 @@ import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.MenuItem;
 import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
 import javafx.scene.input.ContextMenuEvent;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
@@ -653,7 +652,7 @@ class PresentationControllerTest {
             assertNotNull(list);
             assertNull(list.lookup(".card-panel-new-item"), "sem o campo de adicionar item");
             assertNull(list.lookup(".card-panel-remove"), "sem o ✕ de remover item");
-            TextField item = (TextField) list.lookup(".card-panel-item");
+            TextArea item = (TextArea) list.lookup(".card-panel-item");
             assertEquals("item um", item.getText());
             assertFalse(item.isEditable());
             click(r.cardView(r.panel).getPanelButton());

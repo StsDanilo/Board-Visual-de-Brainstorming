@@ -983,12 +983,43 @@
     -fx-spacing: 2;
 }
 
+/* O marcador alinha com a primeira linha do item: o recuo de cima é o mesmo do texto do item (4). */
 .card-panel-bullet {
     -fx-text-fill: -bv-text-muted;
-    -fx-padding: 0 2 0 6;
+    -fx-padding: 4 2 0 6;
 }
 
-.card-panel-item,
+/*
+ * O texto do item é um TextArea que quebra a linha. Ele não cresce sozinho: quem dá a altura da linha é o
+ * .card-panel-item-sizer, um Label invisível com o mesmo texto, que precisa ter a mesma fonte e o mesmo recuo do
+ * texto do TextArea (o ".content" dele). Por isso os dois dividem a mesma regra de recuo, logo abaixo.
+ */
+.card-panel-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 4;
+    -fx-padding: 0;
+    -fx-text-fill: -bv-text;
+    -fx-highlight-fill: -bv-accent-soft;
+    -fx-highlight-text-fill: -bv-text;
+}
+
+.card-panel-item .scroll-pane,
+.card-panel-item .viewport {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+}
+
+.card-panel-item .content,
+.card-panel-item-sizer {
+    -fx-padding: 4;
+}
+
+.card-panel-item .content {
+    -fx-background-color: transparent;
+}
+
 .card-panel-new-item {
     -fx-background-color: transparent;
     -fx-background-insets: 0;

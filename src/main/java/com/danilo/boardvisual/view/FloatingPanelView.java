@@ -8,6 +8,7 @@ import javafx.beans.binding.Bindings;
 import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.event.Event;
+import javafx.geometry.Orientation;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -15,8 +16,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.control.TextFormatter;
 import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -25,6 +28,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
+import java.util.regex.Pattern;
 
 /**
  * Painel aberto a partir de um card do tipo painel flutuante.
@@ -43,8 +48,27 @@ import java.util.function.Consumer;
  * Faz binding direto com o card (texto e itens); ações que mudam a estrutura
  * (adicionar/remover item, fechar) são repassadas ao controller. O corpo é
  * reconstruído quando o modo muda, inclusive por desfazer.
+ *
+ * Um item da lista que não cabe numa linha quebra na largura do painel e a linha cresce em altura (ver
+ * {@link #createRow}); o item continua uma linha lógica: Enter vai ao campo de novo item e quebras coladas viram espaço.
  */
 public class FloatingPanelView extends VBox {
+
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R");
+    /**
+     * Um item da lista é uma linha lógica: quebras de linha coladas viram espaço (como no texto da seta). Vale para o
+     * texto que entra no campo por qualquer caminho (digitar, colar, {@code setText}).
+     */
+    private static final UnaryOperator<TextFormatter.Change> ONE_LINE = change -> {
+        if (LINE_BREAK.matcher(change.getText()).find()) {
+            String oneLine = LINE_BREAK.matcher(change.getText()).replaceAll(" ");
+            change.setText(oneLine);
+            // O texto encurta quando a quebra é CR+LF (o que o Windows cola): o cursor vai para o fim do que entrou.
+            int end = change.getRangeStart() + oneLine.length();
+            change.selectRange(end, end);
+        }
+        return change;
+    };
 
     private final Card card;
     private final Label modeIcon = new Label();
@@ -138,7 +162,7 @@ public class FloatingPanelView extends VBox {
         rowsBox = new VBox();
         rowsBox.getStyleClass().add("card-panel-rows");
 
-        ScrollPane scroll = new ScrollPane(rowsBox);
+        ScrollPane scroll = new RowsScroll(rowsBox);
         scroll.getStyleClass().add("card-panel-scroll");
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -146,6 +170,7 @@ public class FloatingPanelView extends VBox {
         newItemField = new TextField();
         newItemField.getStyleClass().add("card-panel-new-item");
         newItemField.setPromptText("Adicionar item e Enter...");
+        newItemField.setTextFormatter(new TextFormatter<>(ONE_LINE));
         newItemField.setOnAction(e -> addFromField());
         HBox.setHgrow(newItemField, Priority.ALWAYS);
 
@@ -199,16 +224,38 @@ public class FloatingPanelView extends VBox {
         Label bullet = new Label("•");
         bullet.getStyleClass().add("card-panel-bullet");
 
-        TextField field = new TextField();
+        TextArea field = new TextArea();
         field.getStyleClass().add("card-panel-item");
+        field.setWrapText(true);
+        field.setPrefSize(0, 0);
+        field.setMinSize(0, 0);
+        field.setTextFormatter(new TextFormatter<>(ONE_LINE));
         field.textProperty().bindBidirectional(item.textProperty());
-        // Enter num item leva para o campo de novo item (digitação contínua).
-        field.setOnAction(e -> {
-            if (newItemField != null) {
-                newItemField.requestFocus();
+        // Enter num item leva para o campo de novo item (digitação contínua) e nunca quebra a linha do item.
+        field.addEventFilter(KeyEvent.KEY_PRESSED, e -> {
+            if (e.getCode() == KeyCode.ENTER) {
+                e.consume();
+                if (newItemField != null) {
+                    newItemField.requestFocus();
+                }
             }
         });
-        HBox.setHgrow(field, Priority.ALWAYS);
+
+        // O TextArea não cresce sozinho: um Label invisível, com o mesmo texto, fonte e recuo, quebra na mesma
+        // largura e dá a altura da linha (ver app.css, ".card-panel-item-sizer").
+        Label sizer = new Label();
+        sizer.getStyleClass().add("card-panel-item-sizer");
+        sizer.setWrapText(true);
+        sizer.setPrefWidth(0);
+        sizer.setMinWidth(0);
+        sizer.setMaxWidth(Double.MAX_VALUE);
+        sizer.setVisible(false);
+        sizer.textProperty().bind(field.textProperty());
+        StackPane text = new StackPane(sizer, field);
+        text.setAlignment(Pos.TOP_LEFT);
+        text.setPrefWidth(0);
+        text.setMinWidth(0);
+        HBox.setHgrow(text, Priority.ALWAYS);
 
         Button remove = new Button();
         remove.getStyleClass().addAll("tool-button", "card-panel-remove");
@@ -221,10 +268,28 @@ public class FloatingPanelView extends VBox {
             field.setEditable(false);
             field.setFocusTraversable(false);
         }
-        HBox row = readOnly ? new HBox(bullet, field) : new HBox(bullet, field, remove);
+        HBox row = readOnly ? new HBox(bullet, text) : new HBox(bullet, text, remove);
         row.getStyleClass().add("card-panel-row");
-        row.setAlignment(Pos.CENTER_LEFT);
+        row.setAlignment(Pos.TOP_LEFT);
         return row;
+    }
+
+    /**
+     * A área de rolagem da lista. O {@link ScrollPane} só calcula a altura preferida com a quebra de linha dos itens
+     * quando quem o posiciona lhe passa a largura, e isso só acontece se ele disser que a altura depende da largura
+     * ({@link #getContentBias}); sem isso a lista saía curta demais (uma linha por item). O limite, {@code max-height}
+     * no CSS, continua valendo e então aparece a barra.
+     */
+    private static final class RowsScroll extends ScrollPane {
+
+        RowsScroll(Region rows) {
+            super(rows);
+        }
+
+        @Override
+        public Orientation getContentBias() {
+            return Orientation.HORIZONTAL;
+        }
     }
 
     // ------------------------------------------------------------ API

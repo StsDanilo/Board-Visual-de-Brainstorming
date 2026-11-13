@@ -58,7 +58,7 @@ mvn test
   próximo / anterior board, na ordem do PDF, cada um enquadrado. `Esc` sai (mesmo com painel aberto) e devolve a janela,
   as barras, a ferramenta e a visão de antes; a apresentação termina no board em que você está
 - Painel flutuante: card com um botão que abre um painel ao lado, em modo texto (detalhamento)
-  ou lista (itens editáveis); o modo é trocado pela barra do card selecionado
+  ou lista (itens editáveis; um item comprido quebra de linha em vez de ser cortado); o modo é trocado pela barra do card selecionado
 - Boards aninhados: card que contém outro board (sem limite de níveis), com caminho clicável
   no topo (`Board principal › board 2 › board 3`) e botão de voltar
 - Imagens no board: colar (`Ctrl+V`), arrastar o arquivo para o canvas ou escolher pela ferramenta Imagem (`I`).

@@ -16,7 +16,8 @@
 > o board em tela cheia, sem barras nem menu, só para ver e navegar, passando de um board ao outro como slides; e a
 > exportação do board atual para SVG (vetorial, escrito a partir do modelo, com as quebras de linha da tela); e as setas
 > de e para as seções (card→seção, seção→card e seção→seção; só não se cria uma entre a seção e o que está dentro dela); e o
-> salvar (`Ctrl+S`) que não regrava o `board.json` quando nada mudou desde que o board foi aberto ou salvo.
+> salvar (`Ctrl+S`) que não regrava o `board.json` quando nada mudou desde que o board foi aberto ou salvo; e os itens do painel de
+> lista, que quebram de linha na largura do painel (a linha cresce em altura) em vez de serem cortados na horizontal.
 
 Este documento está organizado em **níveis de profundidade**. Cada nível pressupõe os anteriores,
 mas você pode parar em qualquer um:
@@ -179,7 +180,7 @@ board tem um **id único na árvore** (`Board.getId()`), que é como o link para
 | `StackOrderButton` | Botão "Ordem" (camadas) da barra flutuante: popup com as quatro ações da ordem de empilhamento e os atalhos; as que não mudariam nada aparecem desabilitadas. |
 | `LinkEditorPopup` | Popup pequeno com o campo do endereço do link (Salvar, Cancelar, Remover), com a mensagem de erro da validação. |
 | `BoardLinkPickerPopup` | Popup com a lista da árvore de boards (indentada, com o caminho de cada um) para escolher o destino do link para outro board; o board do card aparece desabilitado e o destino atual, marcado. |
-| `FloatingPanelView` | O painel aberto ao lado de um card: cabeçalho + corpo de texto ou lista. `setReadOnly` (apresentação, 3.27): campos sem edição, sem "adicionar item" e sem o ✕ de cada item. |
+| `FloatingPanelView` | O painel aberto ao lado de um card: cabeçalho + corpo de texto ou lista. Na lista, cada item é um `TextArea` que **quebra de linha** (a linha cresce em altura, medida por um `Label` invisível com o mesmo texto, fonte e recuo) e continua uma linha lógica: `Enter` vai ao campo de novo item e quebras coladas viram espaço; a área de rolagem da lista (`RowsScroll`) avisa que a altura depende da largura, para ser calculada com os itens já quebrados (3.10). `setReadOnly` (apresentação, 3.27): campos sem edição, sem "adicionar item" e sem o ✕ de cada item. |
 | `BreadcrumbView` | Caminho no canto superior esquerdo (`Principal › board 2 › board 3`), com links e botão voltar (a dica diz para onde ele leva). |
 | `SearchBarView` | A caixa de busca (3.26), no canto superior direito do canvas: campo, contador, botões ↑ ↓ ×, caixa "Em todos os boards" e a lista de resultados (trecho + caminho; só nessa opção). Só desenha; nenhum botão aceita foco (clicar não tira o cursor do campo). |
 | `ResizeHandlesView` | As 8 alças de redimensionamento em volta do card selecionado (em pixels de tela). |
@@ -720,13 +721,51 @@ Botão no card (CardView.panelButton)
 - **Um por vez:** abrir outro painel fecha o anterior.
 - **Lista:** cada linha faz `bindBidirectional` com o `textProperty` do seu `ListItem`, então editar
   um item não recria a lista. Adicionar/remover passam por `history.perform`; as linhas são
-  reconstruídas pelo listener da lista.
+  reconstruídas pelo listener da lista. O texto do item **quebra de linha** (próxima subseção).
 - **Troca de modo:** botões Texto | Lista na barra flutuante, visíveis só se **todos** os selecionados
   forem painéis. `Card.changePanelMode` apaga o conteúdo do modo anterior; se havia conteúdo, o
   `PanelController` pede confirmação num `Alert` antes. Tudo é desfazível.
 - **Tamanho do painel:** o painel e a barra flutuante ficam como filhos *managed* do `BoardView`
   (ver 4.2): o `Pane` reajusta o tamanho quando o conteúdo cresce, e os listeners de largura/altura
   reposicionam. Com `setManaged(false)` eles não cresciam — foi um bug encontrado nos testes.
+
+### Itens da lista que quebram de linha
+
+Um item com muitos caracteres **quebra na largura do painel** (300 px) e a linha dele **cresce em altura** para mostrar tudo; antes
+o item era um `TextField`, que não quebra: o resto do texto só aparecia andando com o cursor dentro do campo. Vale na edição e
+na apresentação (só leitura).
+
+```
+linha do item (HBox, alinhada ao topo)
+ ├─ marcador "•"            recuo de cima = o do texto, para ficar na linha de base da 1ª linha
+ ├─ StackPane
+ │    ├─ Label  .card-panel-item-sizer   invisível; mesmo texto, fonte e recuo; é ele que dá a altura
+ │    └─ TextArea .card-panel-item       wrapText; fica esticado sobre o Label; é o que se vê e se digita
+ └─ botão ✕ (.card-panel-remove)         no topo da linha; só aparece com o mouse na linha (opacidade 0 → 1)
+```
+
+- **Por que um `Label` invisível.** O `TextArea` quebra o texto mas não cresce sozinho (ele tem altura própria, "linhas preferidas").
+  O `Label` com `wrapText` quebra com o mesmo motor de texto e o `StackPane` assume a altura do filho mais alto. Para os dois quebrarem
+  **igual**, precisam da mesma fonte e do mesmo recuo: o `app.css` põe o recuo do texto do `TextArea` (`.card-panel-item .content`) e o do
+  `Label` (`.card-panel-item-sizer`) **na mesma regra**; quem mudar um muda o outro. Conferido numa sonda descartável (não versionada) com 480 itens
+  aleatórios em larguras de 150 a 450 px (palavras longas, espaço no fim, acentos): altura do campo = altura do texto + recuo, sem
+  barra de rolagem dentro do campo e sem linha sobrando. A alternativa (ler a altura do nó de texto de dentro da casca do `TextArea`, ou medir com um `Text` fora da
+  tela) depende de detalhes internos ou duplica a conta do recuo; o `Label` gêmeo não depende de nada interno.
+- **A altura da lista.** Sem aviso, o `ScrollPane` calculava a altura preferida **sem** a quebra dos itens (uma linha por item) e a
+  lista saía curta demais, com barra de rolagem para 3 itens. `RowsScroll` (classe aninhada, só isto) diz que a altura depende da largura
+  (`getContentBias` = horizontal): quem posiciona o painel passa então a largura, e o `ScrollPane` calcula a altura das linhas já
+  quebradas. O limite de 260 px (`max-height` no CSS) continua: passou dele, rola na vertical como antes (a barra só passou a surgir mais
+  cedo, porque a linha ficou mais alta).
+- **O painel cresce e se reposiciona.** O `BoardView` já refaz o tamanho do painel a cada passada de layout e o reposiciona quando a
+  altura muda (3.10, "Tamanho do painel"): perto da borda de baixo ele **sobe** para continuar na tela (`updatePanelOverlay`). Como a
+  lista nunca passa de 260 px, a quebra não deixa o painel mais alto que o limite que ele já tinha.
+- **Continua uma linha lógica.** `Enter` no item **não** insere quebra: leva o foco ao campo de novo item (como antes). Texto colado com
+  quebras (`\n`, `\r\n`, U+2028...) vira **um espaço** por quebra, como o texto da seta (`Connection.normalizeLabel`); vale também para o
+  campo de novo item. Isso é um `TextFormatter` no campo (a tela), não no `ListItem`: o modelo e o formato do arquivo não mudaram. Um
+  `board.json` escrito à mão com `\n` dentro de um item mostra o item numa linha só e **não** é regravado ao abrir o painel; o texto
+  do item só passa a guardar o espaço quando alguém edita aquele item.
+- **Só leitura.** O `TextArea` não é editável nem recebe foco (`setFocusTraversable(false)`), sem ✕ e sem campo de novo item; o texto quebra
+  igual. A roda do mouse rola a lista; o painel segue consumindo o evento de rolagem, então rolar dentro dele nunca dá zoom no canvas.
 
 ## 3.11 Boards aninhados
 
@@ -955,8 +994,9 @@ MainController.exportPdf()
 
 **Página de detalhes** (painel flutuante): A4, título (texto do card), link `‹ Voltar ao board`, e o
 conteúdo em texto de verdade — parágrafos no modo texto, marcadores `•` no modo lista (itens vazios
-somem). Conteúdo longo continua nas páginas seguintes ("(continuação)"). Painel sem conteúdo não gera
-página nem link.
+somem; um item comprido **quebra em várias linhas** na largura da página, com o recuo depois do marcador e um marcador só por item:
+`PdfText.wrap`, coberto pelo `PanelListPdfTest`). Conteúdo longo continua nas páginas seguintes ("(continuação)"). Painel sem conteúdo
+não gera página nem link.
 
 **`BoardRenderer`** monta `CardView`s e `ConnectionView`s numa `Scene` própria, fora da janela, com o
 mesmo CSS, e tira um snapshot. Não usa o `BoardView` (sem seleção, barras, pan/zoom) e **não altera o
@@ -2122,7 +2162,8 @@ sai", deixaria alguém preso na tela cheia com um painel esquecido.) O `Esc` é 
 ### Painéis e links na apresentação
 
 O painel abre **só para leitura** (`FloatingPanelView.setReadOnly`): sem foco nos campos, sem "adicionar item", sem o ✕ de cada item,
-sem texto de exemplo, sem selecionar o card, sem trocar o modo (o `PanelController` confere `presenting`). Ele segue o card, em pixels de
+sem texto de exemplo, sem selecionar o card, sem trocar o modo (o `PanelController` confere `presenting`); os itens da lista quebram de
+linha como na edição (3.10). Ele segue o card, em pixels de
 tela, então tem o tamanho de sempre e fica **legível** mesmo com o board enquadrado pequeno. Os avisos que viram **diálogos** na edição
 (link externo inválido, navegador que não abriu, destino do link para outro board que não existe mais) viram o **aviso discreto** da tela
 (`setPresentation` em `LinkController` e `BoardLinkController`): um `Alert` por cima da tela cheia pode aparecer atrás dela e prender o teclado.
@@ -3165,6 +3206,10 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | Sem mudanças: aviso neutro "Sem alterações para salvar." e arquivo intocado | Gravar mesmo assim; ficar em silêncio | O `Ctrl+S` por reflexo dá resposta, sem mexer na data; o aviso comum da barra é vermelho (alerta), então o neutro tem estilo próprio (`status-info`) |
 | "Salvar como", board nunca salvo, `.json` antigo e imagem pendente gravam sempre; `board.json` sumido também | Pular o salvar sempre que o JSON for igual | São os pedidos explícitos de gravar, ou casos em que o arquivo ou a imagem ainda não estão no disco (3.9) |
 | O ajuste automático dos cards de um board aninhado, ao aparecer, entra na linha de base se nada tinha mudado antes | Contá-lo como edição; ajustar todos os boards ao abrir | Abrir, olhar os boards de dentro e apertar `Ctrl+S` não pode regravar; ajustar tudo ao abrir duplicaria a regra do `CardTextFitController` (3.9) |
+| Item da lista = `TextArea` com `wrapText` + um `Label` invisível que mede a altura da linha | `TextField` (não quebra); `TextArea` com a altura ligada ao nó de texto de dentro da casca (`lookup(".text")`); medir com um `Text` fora da tela e ligar a `prefHeight`; `Label` para ler e campo só ao editar | Só o `Label` gêmeo não depende de detalhes internos do `TextArea` nem repete a conta do recuo em Java; a altura vem do próprio layout (sem ouvinte nem `runLater`). O recuo dos dois mora numa regra só do CSS (3.10) |
+| A lista é um `ScrollPane` próprio (`RowsScroll`) que só declara `getContentBias` = horizontal | Ligar `prefViewportHeight` à altura das linhas e pedir `requestLayout()` num ouvinte; calcular a altura preferida à mão | Sem o aviso, ninguém passa a largura e o `ScrollPane` mede uma linha por item. Religar por ouvinte não converge: o JavaFX descarta o pedido de layout feito dentro do próprio layout (o pai está em `performingLayout`). Calcular à mão (`computePrefHeight`) foi tentado e era redundante: o defeito proposital que o trocava pelo cálculo padrão não foi pego por nenhum teste, e não havia o que testar |
+| "Uma linha só" mora na tela (`TextFormatter` + filtro do `Enter`), não no `ListItem` | Normalizar no modelo (`ListItem.setText`), como a seta faz | O modelo e o formato do arquivo não mudam. Custo: um `\n` num arquivo escrito à mão aparece como espaço e só vai para o arquivo quando o item é editado |
+| Quebra colada vira **um espaço** (item e campo de novo item) | Descartar a quebra (o `TextField` fazia isso: "a\nb" virava "ab") | Palavras de linhas diferentes não se grudam; é o que o texto da seta já faz |
 
 ## B. Armadilhas conhecidas
 
@@ -3379,13 +3424,21 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
     dentro faria o `Ctrl+S` regravar sem edição (3.9). Quem mexer em como os boards são mostrados deve manter os dois ganchos. (c) A linha de base é
     o `BoardStorage.serialize`, não os bytes do arquivo: o Gson escapa `=`, `<`, `>`, `&` e `'` (`=`...) e uma ferramenta externa não, então
     comparar arquivo com texto daria "mudou" sempre. O `save` grava o `serialize`; se um dia gravar outra coisa, o `BoardStorageSerializeTest` falha.
+71. **Item da lista que quebra de linha: quatro pegadinhas.** (a) O recuo do `Label` medidor (`.card-panel-item-sizer`) e o do texto do
+    `TextArea` (`.card-panel-item .content`) precisam ser **iguais**, senão a linha fica mais baixa ou mais alta que o texto (e o item
+    ganha uma barra de rolagem por dentro); por isso estão na mesma regra do `app.css`. (b) O `ScrollPane` calcula a altura preferida sem
+    a quebra dos itens se ninguém lhe passa a largura: não conserte com ouvinte + `requestLayout()`, que dentro do layout é descartado e
+    deixa a altura velha; o `RowsScroll` declara `getContentBias` = horizontal, e é só isso que ele faz. (c) `TextFormatter.Change.setText` **não** acerta o cursor: trocar CR+LF (o que o Windows cola) por
+    um espaço deixava o cursor uma posição à frente, e o filtro chama `selectRange`. O `TextFormatter` também age no `setText` do modelo:
+    o campo mostra o texto sem quebra e o `ListItem` não é tocado. (d) Em teste, `lookupAll(".scroll-bar")` na lista também acha as barras
+    de dentro de cada `TextArea`; a da lista é a filha direta do `ScrollPane` (`FloatingPanelViewListTest.verticalBar`).
 
 ## C. Testes
 
-### Automatizados (`mvn test`) — 685 testes, sem abrir janela
+### Automatizados (`mvn test`) — 707 testes, sem abrir janela
 
 (O `BoardRendererPngTest`, o `FrameViewTest`, o `ConnectionViewTest`, o `ConnectionEditControllerTest` e o
-`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
+`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `FloatingPanelViewListTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
 
 | Classe | Cobre |
 |---|---|
@@ -3454,6 +3507,8 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | `FrameConnectionViewTest` | (JavaFX de verdade, CSS do app) a seta fica na camada acima das seções e abaixo dos cards (camadas irmãs, na ordem); a ponta acompanha a seção ao mover e redimensionar; selecionar e excluir a seta entre seções e o desfazer; a seção como destino da seta fica sem brilho (o card comum tem); PNG: a seta passa por cima do fundo de uma seção, um card cobre o começo dela e ela continua no vão |
 | `BoardStorageSerializeTest` | (Java puro) `serialize` devolve exatamente o texto que o `save` grava no arquivo, e não grava nada em disco; o mesmo board dá o mesmo texto e qualquer mudança (texto e posição de card, cadeado, texto da seta, link, card removido, texto de card de um board filho e de um neto, card novo no filho) dá outro; um arquivo de outra ferramenta com `=`, `<` e `&` sem escape é escrito pelo app com escape (`=`), e o texto é estável (gravar, abrir e serializar de novo) |
 | `SaveWithoutChangesTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; "Abrir" por `openFile`, seletor do "Salvar como" trocado por `setSaveAsDialog`; o arquivo "intacto" é conferido pelos bytes **e** pela data, recuada para 2001 antes de cada `Ctrl+S`) abrir e salvar sem editar (pelo item de menu) deixa o arquivo igual e mostra o aviso; um `board.json` escrito à mão com `=` sem escape também; pan, zoom e seleção não são mudança; `board.json` apagado é recriado; editar grava e um segundo salvar sem editar não grava; cada edição nova grava de novo; desfazer até o estado salvo não grava, refazer grava, e desfazer depois de salvar grava; mudança em board filho e neto conta (com a tela no principal ou no filho); o ajuste automático de um card pequeno demais ao entrar num board aninhado não é edição, mas uma edição feita antes ou depois dele é; "Salvar como" grava sempre (mesma pasta e pasta nova) e a cópia depois não regrava; board nunca salvo e `.json` antigo seguem para o "Salvar como" (o antigo nunca é tocado); imagem pendente grava mesmo com o JSON igual e, depois, não regrava; pasta de trabalho vazia não é imagem pendente; o aviso é neutro e o aviso comum segue vermelho |
+| `FloatingPanelViewListTest` | (JavaFX, `FloatingPanelView` de verdade montado numa cena com o CSS do app; também um `BoardView` para a posição) item de ~220 caracteres quebra e a linha cresce (altura = a do texto quebrado medido de fora, dentro da largura do painel, sem rolagem horizontal; palavra sem espaço também); a altura cresce e encolhe quando o texto muda (pelo modelo e pelo campo) e o painel junto; item vazio tem uma linha; o `Label` medidor é invisível e acompanha o texto; `Enter` (com e sem `Shift`) leva o foco ao campo de novo item sem mexer no texto; quebra colada (`\n`, `\r\n`, U+2028) vira espaço e o cursor fica depois do colado (também no campo de novo item); item com `\n` vindo de arquivo aparece numa linha e o modelo não é regravado ao abrir; só leitura quebra, não edita nem recebe foco (e volta a editar ao sair); 20 itens rolam na vertical até o limite do CSS e a roda rola a lista sem chegar ao board; itens longos não passam do limite; binding nos dois sentidos; remover, trocar a lista inteira (desfazer) e trocar o modo e voltar refazem as linhas; marcador na linha de base da 1ª linha e ✕ no topo; ✕ só com o mouse na linha; realce do item em foco cobre o texto todo; painel perto da borda de baixo sobe ao crescer |
+| `PanelListPdfTest` | (Java puro) PDF: item comprido de um painel em lista quebra em várias linhas dentro da página, sem perder texto, com um marcador por item e as linhas seguintes no mesmo recuo da primeira, depois do marcador (a posição de cada linha é lida do próprio PDF) |
 | `FrameConnectionExportTest` | (Java puro) SVG: uma seta por seta do board, linha da borda de uma seção à da outra (menos a ponta, nos quatro estilos: ponta dupla, tracejada, sem ponta), camadas na ordem seções, setas, textos das setas, cards; PDF: o texto das setas card→seção e seção→seção fica buscável e no meio da seta |
 
 Tudo que é **lógica** (modelo, geometria, histórico, persistência) é testável sem interface — é o
@@ -3696,6 +3751,18 @@ no repositório (dependem de tela, foco do sistema operacional e tempo). Liçõe
   Não houve roteiro com a janela real. **Não validado:** o `Ctrl+S` físico (os testes disparam o item de menu "Salvar", que tem o mesmo `onAction`), o seletor
   nativo do "Salvar como" e do "Abrir" (trocado e contornado), a cor do aviso numa janela exibida (o teste confere o `textFill` já resolvido pelo CSS numa cena
   não exibida) e o `mvn javafx:run` aberto à mão.
+
+- **Itens do painel de lista que quebram de linha** (3.10) foram validados pelos 22 testes novos do Maven (`FloatingPanelViewListTest`, com o painel de
+  verdade numa cena com o CSS do app, e `PanelListPdfTest`) e por **defeitos propositais numa cópia do código: 29 de 29 pegos** na rodada final (30 na
+  primeira, 28 pegos). Os dois que sobreviveram na primeira rodada: (1) um cálculo à mão da altura preferida da lista, que se mostrou **redundante** (o
+  `ScrollPane` calcula certo quando recebe a largura; faltava só o `getContentBias`), então o código foi removido em vez de testado; (2) o recuo das linhas
+  seguintes do item no PDF, para o qual faltava teste: o `PanelListPdfTest` agora lê a posição de cada linha do próprio PDF. Os testes caíram em erros reais
+  durante o trabalho: o cursor ficava uma posição à frente ao colar CR+LF, e um helper de teste achava a barra de rolagem de dentro de um item (armadilha 71).
+  O `PresentationControllerTest` precisou de **uma linha** nova (o item agora é um `TextArea`: `(TextField)` virou `(TextArea)`; as asserções são as mesmas).
+  Uma sonda descartável (fora do repositório) comparou o `Label` medidor com o `TextArea` de verdade em 480 itens aleatórios: nenhuma diferença.
+  Capturas da cena conferidas a olho (marcador e ✕ no topo da primeira linha, quebra na largura do painel, realce do item em foco, barra vertical com 20 itens).
+  **Não validado:** digitar e colar com o teclado físico no app aberto (os testes usam `replaceSelection` e eventos do JavaFX no lugar do teclado e da área
+  de transferência), o desenho numa janela exibida (as capturas são da cena, sem janela) e o `mvn javafx:run` aberto à mão.
 
 Se quiser trazê-los para o projeto, o caminho padrão é **TestFX** (biblioteca de testes de interface
 para JavaFX), em um perfil Maven separado para não rodar no `mvn test` comum.
