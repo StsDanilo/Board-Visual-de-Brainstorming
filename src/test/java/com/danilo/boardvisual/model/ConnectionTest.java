@@ -6,6 +6,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Texto e estilo das setas, e as regras do {@link Board#connect} com estilo. */
@@ -76,10 +77,31 @@ class ConnectionTest {
         assertFalse(board.connect(a, b, ConnectionStyle.DASHED).isPresent(), "A→B repetida, mesmo em outro estilo");
         assertTrue(board.connect(b, a, ConnectionStyle.DOUBLE).isPresent(), "B→A é outra seta");
         assertFalse(board.connect(a, a, ConnectionStyle.DASHED).isPresent(), "seta para si mesmo");
-        assertFalse(board.connect(a, frame, ConnectionStyle.DASHED).isPresent(), "seta para seção");
-        assertFalse(board.connect(frame, a, ConnectionStyle.DASHED).isPresent(), "seta saindo de seção");
+        assertTrue(board.connect(a, frame, ConnectionStyle.DASHED).isPresent(), "seta para seção (fora dela)");
+        assertTrue(board.connect(frame, a, ConnectionStyle.DASHED).isPresent(), "seta saindo de seção (para um card de fora)");
+        assertFalse(board.connect(a, frame, ConnectionStyle.LINE).isPresent(), "a→seção repetida, mesmo em outro estilo");
+        assertFalse(board.connect(frame, frame, ConnectionStyle.DASHED).isPresent(), "seta da seção para ela mesma");
         assertFalse(board.connect(a, outside, ConnectionStyle.DASHED).isPresent(), "card fora do board");
-        assertEquals(2, board.getConnections().size());
+        assertEquals(4, board.getConnections().size());
+    }
+
+    @Test
+    void connectionsWithASectionFollowTheSameRulesAsBetweenCards() {
+        Card a = new Card(0, 0);
+        Card frame = Card.create(CardShape.FRAME, 600, 600); // longe de a
+        Card other = Card.create(CardShape.FRAME, 1400, 600); // outra seção, ao lado da primeira
+        Board board = boardWith(a, frame, other);
+
+        Connection toFrame = board.connect(a, frame).orElseThrow();
+        assertSame(a, toFrame.getSource());
+        assertSame(frame, toFrame.getTarget());
+        assertFalse(board.hasReverse(toFrame));
+        assertTrue(board.connect(frame, a).isPresent(), "a seta no sentido contrário é outra seta");
+        assertTrue(board.hasReverse(toFrame));
+        assertFalse(board.connect(a, frame).isPresent(), "repetida");
+        assertTrue(board.connect(frame, other, ConnectionStyle.DOUBLE).isPresent(), "entre duas seções");
+        assertTrue(board.connect(other, frame).isPresent(), "e a de volta");
+        assertEquals(4, board.getConnections().size());
     }
 
     @Test

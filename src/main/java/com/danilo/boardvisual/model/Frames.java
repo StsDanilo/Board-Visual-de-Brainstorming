@@ -39,6 +39,19 @@ public final class Frames {
                 && cy >= frame.getY() && cy <= frame.getY() + frame.getHeight();
     }
 
+    /**
+     * Se uma seta entre {@code a} e {@code b} (em qualquer sentido) ficaria confusa por causa de uma
+     * seção: um dos dois é uma seção e <b>contém o outro</b> ({@link #contains}, pelo centro).
+     * Vale para card dentro da seção e para seção dentro de seção (uma contém o centro da outra).
+     * A seta é a reta entre os centros cortada nas bordas; com um dentro do outro essa reta sai
+     * pelo lado errado, então o {@link Board} recusa. Duas seções lado a lado, ou só sobrepostas
+     * sem que uma tenha o centro da outra, podem ter seta. Dois cards comuns nunca são "aninhados"
+     * por esta regra: só a seção contém.
+     */
+    public static boolean areNested(Card a, Card b) {
+        return (a.isFrame() && contains(a, b)) || (b.isFrame() && contains(b, a));
+    }
+
     /** Cards de {@code cards} que estão dentro de {@code frame} (na ordem da lista). */
     public static List<Card> contentsOf(Card frame, Collection<Card> cards) {
         List<Card> inside = new ArrayList<>();

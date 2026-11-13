@@ -97,8 +97,11 @@ mvn test
   Redimensionar a seção não mexe nos cards; excluir ou duplicar a seção age só nela. O título é o texto
   do card (duplo clique para editar, `Enter` termina), numa linha, com fonte fixa, e nunca faz a seção
   crescer. A cor usa a mesma paleta dos cards, em tom translúcido; a ordem entre seções muda pelas ações
-  de ordem, mas elas ficam sempre atrás dos cards comuns e das setas. Seções não têm setas e podem ter
-  link e cadeado (seção travada não se move e não leva nada). Aparecem atrás no PDF e no PNG, com o
+  de ordem, mas elas ficam sempre atrás dos cards comuns e das setas. Seções recebem e mandam **setas**
+  (card→seção, seção→card, seção→seção): com a ferramenta Conexão a seta começa e termina pela **borda** ou
+  pelo **título** da seção (o meio vazio não pega o clique), e com a ferramenta Selecionar pela alça; só não
+  há seta entre uma seção e o que está **dentro** dela (um card, ou uma seção com o centro dentro). Podem
+  ter link e cadeado (seção travada não se move e não leva nada). Aparecem atrás no PDF e no PNG, com o
   título buscável no PDF
 - Menu de clique direito nos cards (clique sem arrastar; arrastar com o direito continua movendo a visão)
 - Seleção múltipla: caixa de seleção, Shift+clique e mover/alterar/excluir em grupo

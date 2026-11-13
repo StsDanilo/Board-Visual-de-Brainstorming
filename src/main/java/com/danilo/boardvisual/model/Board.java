@@ -196,7 +196,8 @@ public class Board {
     /**
      * Cria uma conexão de {@code source} para {@code target}.
      * Retorna vazio se a conexão for inválida (mesmo card, card fora do board,
-     * seção ou conexão repetida).
+     * seta entre uma seção e algo que está dentro dela, ou conexão repetida).
+     * Seção pode ser origem ou destino ({@link #addConnection}).
      */
     public Optional<Connection> connect(Card source, Card target) {
         return connect(source, target, ConnectionStyle.DEFAULT);
@@ -232,15 +233,29 @@ public class Board {
     }
 
     /**
-     * Adiciona uma conexão já existente (usado ao carregar do arquivo). Seções
-     * não têm setas (nem de nem para elas): uma seta assim é recusada.
+     * Adiciona uma conexão já existente (usado ao carregar do arquivo e ao colar).
+     * Seções podem ter setas (de e para card, ou entre seções), com uma exceção:
+     * a seta entre uma seção e algo que está dentro dela é recusada
+     * ({@link Frames#areNested}), porque a reta entre os centros fica confusa.
+     * Também são recusadas a seta para si mesmo, para card de fora do board e a
+     * repetida no mesmo sentido.
+     *
+     * Quem a recusa por estar "dentro" é só quem <b>cria ou lê</b> uma seta: uma
+     * seta que já existe e passa a ficar dentro da seção (o card foi arrastado
+     * para lá) continua no board, e o desfazer a traz de volta ({@link #restore}).
      */
     public boolean addConnection(Connection connection) {
+        if (Frames.areNested(connection.getSource(), connection.getTarget())) {
+            return false;
+        }
+        return attach(connection);
+    }
+
+    /** As regras que valem sempre, qualquer que seja a posição dos cards. */
+    private boolean attach(Connection connection) {
         Card source = connection.getSource();
         Card target = connection.getTarget();
         if (source == target
-                || source.isFrame()
-                || target.isFrame()
                 || !cards.contains(source)
                 || !cards.contains(target)
                 || isConnected(source, target)) {
@@ -350,7 +365,9 @@ public class Board {
             if (source.isPresent() && target.isPresent()) {
                 Connection connection = new Connection(state.id(), source.get(), target.get());
                 state.applyTo(connection);
-                addConnection(connection);
+                // A foto já era um estado válido do board: a seta volta mesmo que, por
+                // posição, ela esteja agora dentro de uma seção (ver addConnection).
+                attach(connection);
             }
         }
     }

@@ -41,7 +41,7 @@ public final class ConnectionGeometry {
         double a = card.getWidth() / 2;
         double b = card.getHeight() / 2;
         double t = switch (card.getShape()) {
-            // Seções não têm setas; a conta é a do retângulo, por completude.
+            // A seção também tem setas: é um retângulo (a borda, não o meio vazio).
             case RECTANGLE, FRAME -> Math.min(
                     dx == 0 ? Double.POSITIVE_INFINITY : a / Math.abs(dx),
                     dy == 0 ? Double.POSITIVE_INFINITY : b / Math.abs(dy));

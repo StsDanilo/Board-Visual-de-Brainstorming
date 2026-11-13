@@ -175,6 +175,18 @@
 }
 
 /*
+ * Seção como destino da seta: o anel azul da seleção, sem o brilho do card comum (o brilho
+ * atravessaria o fundo translúcido da seção e mancharia a área inteira).
+ */
+.card-view:connection-target .card.shape-frame {
+    -fx-border-color: -bv-accent, rgba(79, 124, 255, 0.22);
+    -fx-border-width: 1, 3;
+    -fx-border-insets: 0, -3;
+    -fx-border-radius: 8, 11;
+    -fx-effect: null;
+}
+
+/*
  * Formatos: a silhueta vem de -fx-shape (escalada ao tamanho do card), e
  * fundo, borda e sombra a acompanham. O recuo do texto é calculado no código.
  */
@@ -239,11 +251,6 @@
 
 .card-view:locked .frame-title {
     -fx-cursor: default;
-}
-
-/* Seção não tem setas: sem alça de conexão. */
-.card-view:frame .connector-handle {
-    visibility: hidden;
 }
 
 /* Título em edição: uma linha, sem barras de rolagem aparecendo. */

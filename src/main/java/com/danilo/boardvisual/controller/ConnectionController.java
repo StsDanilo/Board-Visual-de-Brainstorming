@@ -2,6 +2,7 @@ package com.danilo.boardvisual.controller;
 
 import com.danilo.boardvisual.model.Card;
 import com.danilo.boardvisual.model.ConnectionStyle;
+import com.danilo.boardvisual.model.Frames;
 import com.danilo.boardvisual.view.BoardView;
 import com.danilo.boardvisual.view.CardView;
 import com.danilo.boardvisual.view.Tool;
@@ -14,8 +15,13 @@ import javafx.scene.input.MouseEvent;
 import java.util.Optional;
 
 /**
- * Criação de conexões arrastando de um card até outro. Seções (frames) ficam de
- * fora: não começam nem recebem setas ({@link Card#isFrame()}). Começa de dois jeitos:
+ * Criação de conexões arrastando de um card até outro. Seções (frames,
+ * {@link Card#isFrame()}) também começam e recebem setas, como qualquer card,
+ * mas o meio vazio de uma seção não pega o clique (é atravessável para alcançar
+ * os cards de dentro): numa seção a seta começa e termina pela <b>borda</b>, pelo
+ * <b>título</b> ou pela alça. A seta entre uma seção e algo que está dentro dela
+ * não é criada (e esse destino nem é destacado, {@code Frames.areNested}).
+ * Começa de dois jeitos:
  *
  * - Ferramenta Conexão: pressionar em qualquer ponto do card (inclusive no
  *   texto, que nesse modo não é editado). A ferramenta continua ativa para
@@ -57,9 +63,6 @@ public class ConnectionController {
                 return; // o marcador (clipe do link) age em qualquer ferramenta
             }
             Card card = cardView.getCard();
-            if (card.isFrame()) {
-                return; // seção não tem setas
-            }
             boolean onHandle = e.getPickResult().getIntersectedNode() == cardView.getConnectorHandle();
             if (activeTool.get() == Tool.CONNECTION) {
                 begin(cardView, card.getCenterX(), card.getCenterY());
@@ -102,7 +105,7 @@ public class ConnectionController {
 
     private Optional<CardView> targetAt(MouseEvent e) {
         return view.cardViewAt(e.getSceneX(), e.getSceneY())
-                .filter(target -> target != source && !target.getCard().isFrame());
+                .filter(target -> target != source && !Frames.areNested(source.getCard(), target.getCard()));
     }
 
     private void highlight(CardView target) {
