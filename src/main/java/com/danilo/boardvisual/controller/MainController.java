@@ -3,11 +3,13 @@ package com.danilo.boardvisual.controller;
 import com.danilo.boardvisual.export.PdfExporter;
 import com.danilo.boardvisual.export.PngExporter;
 import com.danilo.boardvisual.export.SvgExporter;
+import com.danilo.boardvisual.model.AppVersion;
 import com.danilo.boardvisual.model.Board;
 import com.danilo.boardvisual.model.BoardTree;
 import com.danilo.boardvisual.persistence.BoardImages;
 import com.danilo.boardvisual.persistence.BoardStorage;
 import com.danilo.boardvisual.persistence.FileStamp;
+import com.danilo.boardvisual.view.AboutContent;
 import com.danilo.boardvisual.view.BoardRenderer;
 import com.danilo.boardvisual.view.BoardView;
 import com.danilo.boardvisual.view.DiskChangeBanner;
@@ -103,6 +105,8 @@ public class MainController {
     private String ignoredStamp;
     /** Pergunta do "Salvar" quando o arquivo mudou por fora (o diálogo; os roteiros de teste trocam). */
     private ConflictDialog conflictDialog = this::askAboutConflict;
+    /** A janela "Sobre" (os roteiros de teste trocam). */
+    private Runnable aboutDialog = this::showAbout;
 
     /**
      * @param linkOpener abre os links dos cards no navegador (na aplicação,
@@ -257,6 +261,7 @@ public class MainController {
         window.getCopyItem().setOnAction(e -> unlessPresenting(clipboard::menuCopy));
         window.getPasteItem().setOnAction(e -> unlessPresenting(clipboard::menuPaste));
         window.getPresentItem().setOnAction(e -> presentation.start());
+        window.getAboutItem().setOnAction(e -> unlessPresenting(() -> aboutDialog.run()));
         // Na apresentação o menu está escondido e todos os itens ficam desabilitados (os atalhos também): só ver e navegar.
         var presenting = window.presentingProperty();
         window.getUndoItem().disableProperty().bind(history.canUndoProperty().not().or(presenting));
@@ -801,6 +806,23 @@ public class MainController {
         alert.setTitle(APP_NAME);
         alert.setHeaderText("Já existe um board salvo em \"" + folderName(folder) + "\".");
         return alert.showAndWait().filter(button -> button == replace).isPresent();
+    }
+
+    /** "Sobre": a versão do app e o que cada uma trouxe ({@link AppVersion}). */
+    private void showAbout() {
+        ButtonType close = new ButtonType("Fechar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.INFORMATION, "", close);
+        alert.initOwner(stage);
+        alert.setTitle("Sobre o " + APP_NAME);
+        alert.setHeaderText(APP_NAME + " " + AppVersion.current());
+        alert.getDialogPane().getStylesheets().addAll(stage.getScene().getStylesheets());
+        alert.getDialogPane().setContent(new AboutContent(AppVersion.HISTORY));
+        alert.showAndWait();
+    }
+
+    /** Troca a janela "Sobre". Só para os roteiros de teste (ela travaria o teste). */
+    void setAboutDialog(Runnable dialog) {
+        this.aboutDialog = dialog == null ? this::showAbout : dialog;
     }
 
     /** O que fazer no "Salvar" quando o arquivo mudou por fora. */

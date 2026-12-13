@@ -231,6 +231,10 @@ MeuBoard/
   mexe no arquivo antigo.
 - Para copiar ou mover um board, leve a **pasta inteira**.
 
+## Versão
+
+A versão do app e o que cada uma trouxe aparecem em **Sobre › Versão e novidades...** (atual: 1.3.0).
+
 ## Estrutura
 
 ```

@@ -81,6 +81,7 @@ public class MainWindow extends BorderPane {
     private final MenuItem selectAllItem = new MenuItem("Selecionar tudo");
     private final MenuItem searchItem = new MenuItem("Buscar...");
     private final MenuItem presentItem = new MenuItem("Apresentar");
+    private final MenuItem aboutItem = new MenuItem("Versão e novidades...");
 
     public MainWindow() {
         getStyleClass().add("main-window");
@@ -119,7 +120,8 @@ public class MainWindow extends BorderPane {
                 cutItem, copyItem, pasteItem, new SeparatorMenuItem(), selectAllItem, searchItem);
         Menu viewMenu = new Menu("Exibir", null, resetViewItem, fitAllItem, fitSelectionItem,
                 new SeparatorMenuItem(), presentItem);
-        menuBar = new MenuBar(fileMenu, editMenu, viewMenu);
+        Menu aboutMenu = new Menu("Sobre", null, aboutItem);
+        menuBar = new MenuBar(fileMenu, editMenu, viewMenu, aboutMenu);
         setTop(menuBar);
 
         boardView.setSelectionOverlay(selectionToolbar);
@@ -255,6 +257,7 @@ public class MainWindow extends BorderPane {
     public MenuBar getMenuBar() { return menuBar; }
     public HBox getStatusBar() { return statusBar; }
     public MenuItem getPresentItem() { return presentItem; }
+    public MenuItem getAboutItem() { return aboutItem; }
     public SearchBarView getSearchBar() { return searchBar; }
     public MenuItem getNewItem() { return newItem; }
     public MenuItem getOpenItem() { return openItem; }

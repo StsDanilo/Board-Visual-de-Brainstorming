@@ -1249,3 +1249,23 @@
 .disk-banner-reload {
     -fx-font-weight: bold;
 }
+
+/* ---------------------------------------------------------------- janela Sobre */
+
+.about-content {
+    -fx-background-color: transparent;
+}
+
+.about-list {
+    -fx-spacing: 4;
+    -fx-padding: 4 8 4 4;
+}
+
+.about-version {
+    -fx-font-weight: bold;
+    -fx-padding: 8 0 2 0;
+}
+
+.about-change {
+    -fx-padding: 0 0 0 8;
+}

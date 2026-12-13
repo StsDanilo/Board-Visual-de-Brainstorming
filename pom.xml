@@ -6,7 +6,7 @@
 
     <groupId>com.danilo</groupId>
     <artifactId>BoardVisual</artifactId>
-    <version>1.0-SNAPSHOT</version>
+    <version>1.3.0</version>
 
     <properties>
         <!-- release 17 compila tanto no JDK 17 quanto no 25 -->
