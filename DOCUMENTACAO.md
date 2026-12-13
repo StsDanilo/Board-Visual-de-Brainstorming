@@ -182,6 +182,7 @@ board tem um **id único na árvore** (`Board.getId()`), que é como o link para
 | `BoardLinkPickerPopup` | Popup com a lista da árvore de boards (indentada, com o caminho de cada um) para escolher o destino do link para outro board; o board do card aparece desabilitado e o destino atual, marcado. |
 | `FloatingPanelView` | O painel aberto ao lado de um card: cabeçalho + corpo de texto ou lista. Na lista, cada item é um `TextArea` que **quebra de linha** (a linha cresce em altura, medida por um `Label` invisível com o mesmo texto, fonte e recuo) e continua uma linha lógica: `Enter` vai ao campo de novo item e quebras coladas viram espaço; a área de rolagem da lista (`RowsScroll`) avisa que a altura depende da largura, para ser calculada com os itens já quebrados (3.10). `setReadOnly` (apresentação, 3.27): campos sem edição, sem "adicionar item" e sem o ✕ de cada item. |
 | `BreadcrumbView` | Caminho no canto superior esquerdo (`Principal › board 2 › board 3`), com links e botão voltar (a dica diz para onde ele leva). |
+| `DiskChangeBanner` | A faixa "O arquivo mudou no disco" sobre o canvas, com Recarregar e Ignorar (3.9). Só desenha; os botões não pegam o foco. |
 | `SearchBarView` | A caixa de busca (3.26), no canto superior direito do canvas: campo, contador, botões ↑ ↓ ×, caixa "Em todos os boards" e a lista de resultados (trecho + caminho; só nessa opção). Só desenha; nenhum botão aceita foco (clicar não tira o cursor do campo). |
 | `ResizeHandlesView` | As 8 alças de redimensionamento em volta do card selecionado (em pixels de tela). |
 | `BoardRenderer` | Desenha um board inteiro numa imagem, fora da tela, para o PDF (3.15) e o PNG (3.18); fundo branco ou transparente; links para boards que não existem mais saem com o marcador quebrado; seções atrás das setas e textos das setas acima das linhas, como na tela. |
@@ -245,6 +246,7 @@ e de reaproveitar — o mesmo alinhamento serve ao arrastar e ao redimensionar (
 | `BoardFileFormat` | Records que espelham exatamente o `board.json`; as constantes de versão (2 = save em pasta). |
 | `BoardStorage` | Converte `Board` ⇄ JSON; grava o save em pasta com segurança (imagens antes do JSON); abre pasta, `board.json` ou `.json` antigo; diz se um destino de "salvar como" está livre. `serialize` devolve o texto exato que o salvar grava, sem tocar em disco (o `save` grava esse mesmo texto): é com ele que o `Ctrl+S` sabe se algo mudou (3.9). |
 | `BoardImages` | A pasta `imagens/` do save: copiar arquivos para ela (todos, ou um só: `copyFile`), achar um arquivo pelo nome (recusando nomes com pasta) e remover os que nenhum card usa. |
+| `FileStamp` | A impressão digital (SHA-256) de um arquivo, para perceber que o `board.json` aberto foi mudado por fora (3.9). |
 | `ClipboardImages` | As imagens dos cards copiados: guardadas numa pasta temporária ao copiar e entregues ao colar só se o board de destino ainda não as tem (3.25). |
 | `ImageImporter` | Traz uma imagem (arquivo ou imagem em memória) para uma pasta de imagens: confere o formato, reduz se passar de 2000 px, nome novo `<uuid>.png/.jpg`. |
 
@@ -665,9 +667,31 @@ abrir, antes da linha de base, e não precisa disso.)
 
 **Limites conhecidos.** (1) Uma edição, depois entrar num board aninhado, depois desfazer a edição, deixa
 o JSON diferente da linha de base só pelo ajuste automático, e o `Ctrl+S` grava uma vez (inofensivo: o
-arquivo passa a ter os cards ajustados). (2) Se outra ferramenta mudar o `board.json` enquanto o app está
-aberto, o `Ctrl+S` sem edição não o sobrescreve (a linha de base é a do app), e o `Ctrl+S` depois de uma
-edição sobrescreve, como sempre. (3) Não há marcador de "não salvo" no título da janela (fora do escopo).
+arquivo passa a ter os cards ajustados). (2) Não há marcador de "não salvo" no título da janela (fora do escopo).
+
+### Arquivo mudado por fora: pergunta ao salvar e faixa
+
+Ao abrir e a cada gravação o app guarda a **impressão digital** do arquivo (`FileStamp`, SHA-256 do conteúdo;
+a data não serve, porque copiar e sincronizar a mudam). Se o conteúdo passa a ser outro:
+
+- **`Ctrl+S` (e "Salvar como" na mesma pasta) pergunta antes de gravar**, haja ou não alteração na tela:
+
+  | Escolha | O que acontece |
+  |---|---|
+  | Recarregar | Mostra a versão do disco; o que mudou na tela se perde (não pergunta de novo) |
+  | Sobrescrever | Grava a tela; o que mudou por fora se perde (inclusive imagens que só a versão de fora usava) |
+  | Salvar como cópia... | "Salvar como" com a sugestão `<nome> - cópia`: os dois ficam |
+  | Cancelar (padrão do `Enter`) | Nada muda; o próximo `Ctrl+S` pergunta de novo |
+
+- **Ao voltar para a janela**, uma faixa sobre o canvas (`DiskChangeBanner`) avisa "O arquivo mudou no disco",
+  com **Recarregar** (o mesmo do `Ctrl+R`, que pergunta se há alteração não salva) e **Ignorar** (tira a faixa
+  daquela mudança; a seguinte volta a aparecer, e o `Ctrl+S` continua perguntando). A faixa sai sozinha se o
+  arquivo voltar ao que era, e não aparece na apresentação.
+- Arquivo **apagado** não conta como mudança: o `Ctrl+S` o recria. `.json` antigo: a faixa vale, e o salvar
+  continua indo para o "Salvar como" (o antigo nunca é sobrescrito).
+- **Limites.** A conferência é ao voltar para a janela e ao salvar, não há vigia do arquivo: uma mudança feita
+  com o app em primeiro plano (sincronização) aparece na próxima volta. Um arquivo regravado com os mesmos
+  dados escritos de outro jeito conta como mudança.
 
 ### Recarregar do disco
 
@@ -3451,10 +3475,10 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 
 ## C. Testes
 
-### Automatizados (`mvn test`) — 727 testes, sem abrir janela
+### Automatizados (`mvn test`) — 742 testes, sem abrir janela
 
 (O `BoardRendererPngTest`, o `FrameViewTest`, o `ConnectionViewTest`, o `ConnectionEditControllerTest` e o
-`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `ReloadFromDiskTest`, o `FloatingPanelViewListTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
+`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `ReloadFromDiskTest`, o `DiskChangeWarningTest`, o `FloatingPanelViewListTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
 
 | Classe | Cobre |
 |---|---|
@@ -3524,6 +3548,7 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | `BoardStorageSerializeTest` | (Java puro) `serialize` devolve exatamente o texto que o `save` grava no arquivo, e não grava nada em disco; o mesmo board dá o mesmo texto e qualquer mudança (texto e posição de card, cadeado, texto da seta, link, card removido, texto de card de um board filho e de um neto, card novo no filho) dá outro; um arquivo de outra ferramenta com `=`, `<` e `&` sem escape é escrito pelo app com escape (`=`), e o texto é estável (gravar, abrir e serializar de novo) |
 | `SaveWithoutChangesTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; "Abrir" por `openFile`, seletor do "Salvar como" trocado por `setSaveAsDialog`; o arquivo "intacto" é conferido pelos bytes **e** pela data, recuada para 2001 antes de cada `Ctrl+S`) abrir e salvar sem editar (pelo item de menu) deixa o arquivo igual e mostra o aviso; um `board.json` escrito à mão com `=` sem escape também; pan, zoom e seleção não são mudança; `board.json` apagado é recriado; editar grava e um segundo salvar sem editar não grava; cada edição nova grava de novo; desfazer até o estado salvo não grava, refazer grava, e desfazer depois de salvar grava; mudança em board filho e neto conta (com a tela no principal ou no filho); o ajuste automático de um card pequeno demais ao entrar num board aninhado não é edição, mas uma edição feita antes ou depois dele é; "Salvar como" grava sempre (mesma pasta e pasta nova) e a cópia depois não regrava; board nunca salvo e `.json` antigo seguem para o "Salvar como" (o antigo nunca é tocado); imagem pendente grava mesmo com o JSON igual e, depois, não regrava; pasta de trabalho vazia não é imagem pendente; o aviso é neutro e o aviso comum segue vermelho |
 | `ReloadFromDiskTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; a mudança "por fora" é feita abrindo, mudando e gravando o save; a pergunta de descartar e o aviso de erro são trocados) o que mudou aparece, no mesmo board e com a visão de cada nível; item de menu e `Ctrl+R`; board removido → ancestral; com alteração pergunta (cancelar não troca nada; confirmar descarta, zera o desfazer e o `Ctrl+S` seguinte não grava); imagem pendente conta como alteração; imagem que só o desfazer antigo citava é limpa no salvar seguinte; arquivo quebrado ou apagado mostra o erro e mantém o board; desabilitado em board nunca salvo e na apresentação; `.json` antigo recarrega sem virar pasta |
+| `DiskChangeWarningTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; pergunta do conflito e foco da janela de mentira) `Ctrl+S` com o arquivo mudado por fora: cancelar, sobrescrever, recarregar (sem segunda pergunta) e salvar como cópia; pergunta mesmo sem alteração na tela e no "Salvar como" na mesma pasta; data nova com o mesmo conteúdo não é mudança; board salvo pela primeira vez também é conferido; faixa ao voltar para a janela, do tamanho do conteúdo, com Recarregar e Ignorar; a faixa sai quando deixa de valer (arquivo voltou ou sumiu, sobrescrever, abrir, board novo) e na apresentação; `.json` antigo nunca sobrescrito; abrir pela pasta |
 | `NavigationPathReplaceRootTest` | (Java puro) trocar o board principal pela versão relida: mesmo board e visão de cada nível; ancestral mais próximo ou principal quando sumiu; board movido para outro card; volta de um link mantida (também a que chegou ao principal) e esquecida quando a origem sumiu; id do principal diferente; sem nada aberto |
 | `FloatingPanelViewListTest` | (JavaFX, `FloatingPanelView` de verdade montado numa cena com o CSS do app; também um `BoardView` para a posição) item de ~220 caracteres quebra e a linha cresce (altura = a do texto quebrado medido de fora, dentro da largura do painel, sem rolagem horizontal; palavra sem espaço também); a altura cresce e encolhe quando o texto muda (pelo modelo e pelo campo) e o painel junto; item vazio tem uma linha; o `Label` medidor é invisível e acompanha o texto; `Enter` (com e sem `Shift`) leva o foco ao campo de novo item sem mexer no texto; quebra colada (`\n`, `\r\n`, U+2028) vira espaço e o cursor fica depois do colado (também no campo de novo item); item com `\n` vindo de arquivo aparece numa linha e o modelo não é regravado ao abrir; só leitura quebra, não edita nem recebe foco (e volta a editar ao sair); 20 itens rolam na vertical até o limite do CSS e a roda rola a lista sem chegar ao board; itens longos não passam do limite; binding nos dois sentidos; remover, trocar a lista inteira (desfazer) e trocar o modo e voltar refazem as linhas; marcador na linha de base da 1ª linha e ✕ no topo; ✕ só com o mouse na linha; realce do item em foco cobre o texto todo; painel perto da borda de baixo sobe ao crescer |
 | `PanelListPdfTest` | (Java puro) PDF: item comprido de um painel em lista quebra em várias linhas dentro da página, sem perder texto, com um marcador por item e as linhas seguintes no mesmo recuo da primeira, depois do marcador (a posição de cada linha é lida do próprio PDF) |
@@ -3781,6 +3806,12 @@ no repositório (dependem de tela, foco do sistema operacional e tempo). Liçõe
   Capturas da cena conferidas a olho (marcador e ✕ no topo da primeira linha, quebra na largura do painel, realce do item em foco, barra vertical com 20 itens).
   **Não validado:** digitar e colar com o teclado físico no app aberto (os testes usam `replaceSelection` e eventos do JavaFX no lugar do teclado e da área
   de transferência), o desenho numa janela exibida (as capturas são da cena, sem janela) e o `mvn javafx:run` aberto à mão.
+
+- **Recarregar do disco e arquivo mudado por fora** (3.9) foram validados por 35 testes novos do Maven (`ReloadFromDiskTest`,
+  `NavigationPathReplaceRootTest` e `DiskChangeWarningTest`) e por **defeitos propositais numa cópia do código: 39 de 39
+  pegos**. Um roteiro descartável, com a janela real fora da tela, conferiu o que os testes não alcançam: a faixa aparece
+  quando a janela **ganha o foco de verdade**, e os diálogos (descartar e arquivo mudado) têm os botões inteiros e
+  **Cancelar** como padrão. **Não validado:** `Ctrl+R`, `Ctrl+S` e os cliques físicos, e o `mvn javafx:run` aberto à mão.
 
 Se quiser trazê-los para o projeto, o caminho padrão é **TestFX** (biblioteca de testes de interface
 para JavaFX), em um perfil Maven separado para não rodar no `mvn test` comum.

@@ -55,6 +55,8 @@ public class MainWindow extends BorderPane {
     private HBox statusBar;
     /** Aviso discreto da apresentação (embaixo, no meio): "Último board", dica das teclas... */
     private final Label presentationNotice = new Label();
+    /** Faixa "o arquivo mudou no disco", sobre o canvas; fechada, fica invisível. */
+    private final DiskChangeBanner diskBanner = new DiskChangeBanner();
     private final PauseTransition presentationNoticeTimer = new PauseTransition(Duration.seconds(3));
 
     private final MenuItem newItem = new MenuItem("Novo board");
@@ -128,7 +130,10 @@ public class MainWindow extends BorderPane {
         presentationNotice.setVisible(false);
         presentationNoticeTimer.setOnFinished(e -> presentationNotice.setVisible(false));
         StackPane canvasArea = new StackPane(boardView, toolBar, breadcrumb, toolBar.getConnectionStyleBar(), searchBar,
-                presentationNotice);
+                diskBanner, presentationNotice);
+        StackPane.setAlignment(diskBanner, Pos.TOP_CENTER);
+        // Abaixo da linha do caminho e da busca, para não cobrir nenhum dos dois.
+        StackPane.setMargin(diskBanner, new Insets(64, 12, 12, 12));
         StackPane.setAlignment(presentationNotice, Pos.BOTTOM_CENTER);
         StackPane.setMargin(presentationNotice, new Insets(12, 12, 28, 12));
         StackPane.setAlignment(toolBar, Pos.CENTER_LEFT);
@@ -155,6 +160,7 @@ public class MainWindow extends BorderPane {
             boardView.setPresenting(now);
             if (now) {
                 toolBar.getConnectionStyleBar().setVisible(false);
+                diskBanner.setVisible(false); // volta na próxima vez que o app conferir o arquivo
             }
         });
     }
@@ -162,6 +168,11 @@ public class MainWindow extends BorderPane {
     /** Apresentação ligada? (F5; ver a descrição da classe.) */
     public BooleanProperty presentingProperty() {
         return presenting;
+    }
+
+    /** A faixa "o arquivo mudou no disco" (quem a mostra e esconde é o {@code MainController}). */
+    public DiskChangeBanner getDiskBanner() {
+        return diskBanner;
     }
 
     /** Aviso curto e discreto da apresentação, embaixo no meio; some sozinho depois de uns segundos. */

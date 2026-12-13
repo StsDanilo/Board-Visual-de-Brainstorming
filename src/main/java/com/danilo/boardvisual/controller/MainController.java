@@ -7,8 +7,10 @@ import com.danilo.boardvisual.model.Board;
 import com.danilo.boardvisual.model.BoardTree;
 import com.danilo.boardvisual.persistence.BoardImages;
 import com.danilo.boardvisual.persistence.BoardStorage;
+import com.danilo.boardvisual.persistence.FileStamp;
 import com.danilo.boardvisual.view.BoardRenderer;
 import com.danilo.boardvisual.view.BoardView;
+import com.danilo.boardvisual.view.DiskChangeBanner;
 import com.danilo.boardvisual.view.MainWindow;
 import com.danilo.boardvisual.view.ScreenTextMetrics;
 import com.danilo.boardvisual.view.Tool;
@@ -16,6 +18,7 @@ import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.value.ObservableValue;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -94,6 +97,12 @@ public class MainController {
             (header, e) -> showMessage(Alert.AlertType.ERROR, header, e.getMessage());
     /** Há um arquivo aberto (pasta ou .json antigo) para recarregar? */
     private final BooleanProperty hasSourceFile = new SimpleBooleanProperty(this, "hasSourceFile", false);
+    /** A impressão ({@link FileStamp}) do arquivo aberto como o app o leu ou gravou; nula se não há arquivo. */
+    private String diskStamp;
+    /** A impressão que o usuário mandou ignorar na faixa: a mesma mudança não aparece de novo. */
+    private String ignoredStamp;
+    /** Pergunta do "Salvar" quando o arquivo mudou por fora (o diálogo; os roteiros de teste trocam). */
+    private ConflictDialog conflictDialog = this::askAboutConflict;
 
     /**
      * @param linkOpener abre os links dos cards no navegador (na aplicação,
@@ -168,7 +177,57 @@ public class MainController {
         window.getToolBar().setOnConnectionStylePicked(connectionEdits::applyStyleToSelected);
 
         wireMenu();
+        DiskChangeBanner banner = window.getDiskBanner();
+        banner.getReloadButton().setOnAction(e -> unlessPresenting(this::reload));
+        banner.getIgnoreButton().setOnAction(e -> ignoreDiskChange());
+        watchWindowFocus(stage.focusedProperty());
         newBoard();
+    }
+
+    /** Ao voltar para a janela, confere se o arquivo aberto mudou por fora ({@link #checkDiskChange}). */
+    void watchWindowFocus(ObservableValue<Boolean> focused) {
+        focused.addListener((obs, was, now) -> {
+            if (now) {
+                checkDiskChange();
+            }
+        });
+    }
+
+    /**
+     * Mostra a faixa "o arquivo mudou no disco" se o conteúdo do arquivo aberto não é mais o que o app leu ou
+     * gravou, e a tira se voltou a ser (ou se o arquivo sumiu: o {@code Ctrl+S} o recria). Uma mudança que o
+     * usuário mandou ignorar não reaparece; a seguinte, sim. Na apresentação não faz nada.
+     */
+    void checkDiskChange() {
+        if (presentation.isPresenting()) {
+            return;
+        }
+        String now = stampOf(sourceFile());
+        boolean changed = now != null && !now.equals(diskStamp);
+        window.getDiskBanner().setVisible(changed && !now.equals(ignoredStamp));
+    }
+
+    private void ignoreDiskChange() {
+        ignoredStamp = stampOf(sourceFile());
+        window.getDiskBanner().setVisible(false);
+    }
+
+    /** A impressão do arquivo, ou {@code null} se não há arquivo, se ele sumiu ou não pôde ser lido. */
+    private static String stampOf(Path file) {
+        if (file == null || !Files.isRegularFile(file)) {
+            return null;
+        }
+        try {
+            return FileStamp.of(file);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    /** O conteúdo do arquivo aberto é outro que o app não leu nem gravou? */
+    private boolean changedOnDisk() {
+        String now = stampOf(sourceFile());
+        return now != null && !now.equals(diskStamp);
     }
 
     private void wireMenu() {
@@ -294,7 +353,7 @@ public class MainController {
     }
 
     public void newBoard() {
-        showBoard(new Board(DEFAULT_BOARD_NAME), null, null);
+        showBoard(new Board(DEFAULT_BOARD_NAME), null, null, null);
     }
 
     /**
@@ -318,9 +377,11 @@ public class MainController {
      * sistema, para os roteiros de teste abrirem um save sem diálogo).
      */
     void openFile(Path file) {
+        // O Abrir também aceita a pasta: a impressão é sempre a do arquivo de dentro.
+        String stamp = stampOf(Files.isDirectory(file) ? file.resolve(BoardStorage.BOARD_FILE) : file);
         try {
             BoardStorage.LoadedBoard loaded = storage.load(file);
-            showBoard(loaded.board(), folderOf(loaded), loaded.isLegacy() ? file : null);
+            showBoard(loaded.board(), folderOf(loaded), loaded.isLegacy() ? file : null, stamp);
         } catch (IOException e) {
             showError("Não foi possível abrir o board.", e);
         }
@@ -359,6 +420,7 @@ public class MainController {
     /** A releitura em si, sem perguntar (quem chama já tem a resposta do usuário). */
     private void reloadNow() {
         Path file = sourceFile();
+        String stamp = stampOf(file); // antes de ler: mudando no meio, o pior caso é avisar à toa
         BoardStorage.LoadedBoard loaded;
         try {
             loaded = storage.load(file);
@@ -371,7 +433,7 @@ public class MainController {
         history.clear(); // os passos de desfazer eram do board antigo
         images.reset(folder); // as imagens inseridas e não salvas são descartadas junto
         navigation.reloadRoot(loaded.board());
-        fileShown(loaded.board(), folder, loaded.isLegacy() ? file : null);
+        fileShown(loaded.board(), folder, loaded.isLegacy() ? file : null, stamp);
         window.showStatusInfo(RELOADED);
     }
 
@@ -390,10 +452,27 @@ public class MainController {
         // e nunca sobrescreve o arquivo antigo.
         if (currentFolder == null) {
             saveAs();
+        } else if (changedOnDisk()) {
+            resolveConflict(); // antes do "nada a salvar": o que está na tela já não é o que está no disco
         } else if (nothingToSave()) {
             window.showStatusInfo(NOTHING_TO_SAVE);
         } else {
             saveTo(currentFolder);
+        }
+    }
+
+    /**
+     * "Salvar" com o arquivo mudado por fora: nada é gravado sem o usuário escolher entre recarregar (o que mudou
+     * aqui se perde), sobrescrever (o que mudou por fora se perde) e salvar como cópia (os dois ficam).
+     */
+    private void resolveConflict() {
+        boardView.requestFocus(); // conclui uma edição de texto em andamento
+        switch (conflictDialog.ask(hasUnsavedChanges())) {
+            case RELOAD -> reloadNow(); // a pergunta acabou de ser feita: não pergunta de novo
+            case OVERWRITE -> saveTo(currentFolder);
+            case SAVE_COPY -> saveAs();
+            case CANCEL -> {
+            }
         }
     }
 
@@ -455,7 +534,11 @@ public class MainController {
         // Grava sempre, mesmo sem mudanças: quem quer uma cópia (ou regravar o arquivo) usa o "Salvar como".
         Path folder = folderFrom(file.toPath());
         if (folder.equals(currentFolder)) {
-            saveTo(folder);
+            if (changedOnDisk()) {
+                resolveConflict();
+            } else {
+                saveTo(folder);
+            }
             return;
         }
         try {
@@ -509,6 +592,7 @@ public class MainController {
         legacyFile = null;
         savedJson = storage.serialize(board); // a nova linha de base: o que acabou de ir para o arquivo
         hasSourceFile.set(true);
+        rememberDisk(stampOf(folder.resolve(BoardStorage.BOARD_FILE)));
         images.saved(folder);
         updateTitle();
         removeUnusedImages(folder, board);
@@ -657,22 +741,30 @@ public class MainController {
         return images;
     }
 
-    private void showBoard(Board board, Path folder, Path legacy) {
+    private void showBoard(Board board, Path folder, Path legacy, String stamp) {
         presentation.stop(); // um board novo ou aberto não pode aparecer dentro da apresentação
         history.clear();
         images.reset(folder); // antes de criar os cards: eles carregam as imagens desta pasta
         navigation.openRoot(board);
         activeTool.set(Tool.SELECT);
-        fileShown(board, folder, legacy);
+        fileShown(board, folder, legacy, stamp);
     }
 
     /** O board que acabou de ir para a tela passa a ser o do arquivo aberto. */
-    private void fileShown(Board board, Path folder, Path legacy) {
+    private void fileShown(Board board, Path folder, Path legacy, String stamp) {
         currentFolder = folder;
         legacyFile = legacy;
         hasSourceFile.set(sourceFile() != null);
+        rememberDisk(stamp);
         savedJson = storage.serialize(board); // a linha de base do "Salvar": o board como acabou de ser aberto
         updateTitle();
+    }
+
+    /** O arquivo agora é este: a faixa sai, e uma mudança ignorada antes não vale mais. */
+    private void rememberDisk(String stamp) {
+        diskStamp = stamp;
+        ignoredStamp = null;
+        window.getDiskBanner().setVisible(false);
     }
 
     private void updateTitle() {
@@ -709,6 +801,50 @@ public class MainController {
         alert.setTitle(APP_NAME);
         alert.setHeaderText("Já existe um board salvo em \"" + folderName(folder) + "\".");
         return alert.showAndWait().filter(button -> button == replace).isPresent();
+    }
+
+    /** O que fazer no "Salvar" quando o arquivo mudou por fora. */
+    enum Conflict { RELOAD, OVERWRITE, SAVE_COPY, CANCEL }
+
+    /** A pergunta do conflito; {@code unsaved} diz se há alteração na tela que o "Recarregar" descartaria. */
+    @FunctionalInterface
+    interface ConflictDialog {
+        Conflict ask(boolean unsaved);
+    }
+
+    /** Troca a pergunta do conflito. Só para os roteiros de teste (o diálogo travaria o teste). */
+    void setConflictDialog(ConflictDialog dialog) {
+        this.conflictDialog = dialog == null ? this::askAboutConflict : dialog;
+    }
+
+    private Conflict askAboutConflict(boolean unsaved) {
+        ButtonType reload = new ButtonType("Recarregar", ButtonBar.ButtonData.OTHER);
+        ButtonType overwrite = new ButtonType("Sobrescrever", ButtonBar.ButtonData.OTHER);
+        ButtonType copy = new ButtonType("Salvar como cópia...", ButtonBar.ButtonData.OTHER);
+        ButtonType cancel = new ButtonType("Cancelar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.WARNING, unsaved
+                ? "Recarregar descarta o que você mudou aqui. Sobrescrever apaga o que foi mudado por fora. "
+                        + "Salvar como cópia guarda os dois."
+                : "Você não mudou nada aqui. Recarregar mostra a versão do disco. Sobrescrever volta o arquivo "
+                        + "para a versão que está na tela.",
+                reload, overwrite, copy, cancel);
+        alert.initOwner(stage);
+        alert.setTitle(APP_NAME);
+        alert.setHeaderText("O arquivo mudou no disco desde que você o abriu ou salvou.");
+        alert.getDialogPane().setMinWidth(560);
+        for (ButtonType type : alert.getButtonTypes()) {
+            Button button = (Button) alert.getDialogPane().lookupButton(type);
+            ButtonBar.setButtonUniformSize(button, false); // senão os rótulos curtos esticam e os longos cortam
+            button.setDefaultButton(type == cancel); // Enter cancela: nada se perde sem um clique de propósito
+        }
+        ButtonType chosen = alert.showAndWait().orElse(cancel);
+        if (chosen == reload) {
+            return Conflict.RELOAD;
+        }
+        if (chosen == overwrite) {
+            return Conflict.OVERWRITE;
+        }
+        return chosen == copy ? Conflict.SAVE_COPY : Conflict.CANCEL;
     }
 
     private boolean askToDiscard() {
