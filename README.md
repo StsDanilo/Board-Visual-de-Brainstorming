@@ -173,6 +173,7 @@ mvn test
 | `Alt` + arrastar card ou alça | Mover/redimensionar sem alinhamento automático |
 | `Shift` + arrastar canto | Redimensionar mantendo a proporção (retângulo) |
 | `Ctrl+N` / `Ctrl+O` | Novo board / abrir |
+| `Ctrl+R` | Recarregar do disco (o que mudou no arquivo por fora) |
 | `Ctrl+S` / `Ctrl+Shift+S` | Salvar / salvar como |
 | `Ctrl+E` | Exportar PDF (todos os boards) |
 | `Ctrl+Shift+E` | Exportar PNG do board atual (fundo branco) |
@@ -222,6 +223,8 @@ MeuBoard/
   é descartado ao abrir. O link para outro board guarda o id do board de destino (mantido ao abrir
   mesmo que o destino não exista mais).
 - **Abrir** (`Ctrl+O`): escolha o `board.json` dentro da pasta do board.
+- **Recarregar do disco** (`Ctrl+R`): relê o arquivo aberto e continua no mesmo board, com o mesmo zoom. Se houver
+  alteração não salva, pergunta antes de descartar.
 - **Saves antigos** (um `.json` solto) abrem normalmente. O primeiro "Salvar" pede a pasta nova e não
   mexe no arquivo antigo.
 - Para copiar ou mover um board, leve a **pasta inteira**.

@@ -97,6 +97,39 @@ public final class NavigationPath<S> {
         levels.add(new Level<>(Objects.requireNonNull(root, "root"), null, defaultViewState));
     }
 
+    /**
+     * Troca o board principal por outra versão dele (o mesmo mapa recarregado do disco) sem sair do lugar: a
+     * pilha é refeita pelos ids até o board que estava na tela ou, se ele não existe mais, até o ancestral mais
+     * próximo que ainda existe. Cada nível mantém a visão que tinha, e a volta de um link para outro board
+     * continua valendo enquanto a origem existir. Sem pilha, é o mesmo que {@link #openRoot}.
+     */
+    public void replaceRoot(Board newRoot) {
+        Objects.requireNonNull(newRoot, "newRoot");
+        if (levels.isEmpty()) {
+            openRoot(newRoot);
+            return;
+        }
+        List<Level<S>> before = List.copyOf(levels);
+        Level<S> oldRoot = before.get(0);
+        levels.clear();
+        Level<S> root = new Level<>(newRoot, null, oldRoot.viewState);
+        root.returnPath = oldRoot.returnPath;
+        levels.add(root);
+        // Do board da tela para cima: o primeiro que ainda existe na árvore nova.
+        for (int depth = before.size(); depth > 1; depth--) {
+            List<Level<S>> rebuilt = revalidate(before.subList(0, depth));
+            if (rebuilt != null) {
+                levels.clear();
+                levels.addAll(rebuilt);
+                break;
+            }
+        }
+        // A origem de um pulo passa já para a árvore nova: a dica do voltar mostra o nome de agora.
+        if (current().returnPath != null) {
+            current().returnPath = revalidate(current().returnPath);
+        }
+    }
+
     public boolean isEmpty() {
         return levels.isEmpty();
     }

@@ -59,6 +59,7 @@ public class MainWindow extends BorderPane {
 
     private final MenuItem newItem = new MenuItem("Novo board");
     private final MenuItem openItem = new MenuItem("Abrir...");
+    private final MenuItem reloadItem = new MenuItem("Recarregar do disco");
     private final MenuItem saveItem = new MenuItem("Salvar");
     private final MenuItem saveAsItem = new MenuItem("Salvar como...");
     private final MenuItem exportPdfItem = new MenuItem("Exportar PDF...");
@@ -84,6 +85,7 @@ public class MainWindow extends BorderPane {
 
         newItem.setAccelerator(new KeyCodeCombination(KeyCode.N, KeyCombination.SHORTCUT_DOWN));
         openItem.setAccelerator(new KeyCodeCombination(KeyCode.O, KeyCombination.SHORTCUT_DOWN));
+        reloadItem.setAccelerator(new KeyCodeCombination(KeyCode.R, KeyCombination.SHORTCUT_DOWN));
         saveItem.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN));
         saveAsItem.setAccelerator(new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN));
         exportPdfItem.setAccelerator(new KeyCodeCombination(KeyCode.E, KeyCombination.SHORTCUT_DOWN));
@@ -107,7 +109,8 @@ public class MainWindow extends BorderPane {
         presentItem.setAccelerator(new KeyCodeCombination(KeyCode.F5));
 
         Menu fileMenu = new Menu("Arquivo", null,
-                newItem, openItem, new SeparatorMenuItem(), saveItem, saveAsItem, new SeparatorMenuItem(), exportPdfItem,
+                newItem, openItem, reloadItem, new SeparatorMenuItem(), saveItem, saveAsItem, new SeparatorMenuItem(),
+                exportPdfItem,
                 exportPngItem, exportTransparentPngItem, exportSvgItem, exportTransparentSvgItem,
                 new SeparatorMenuItem(), exitItem);
         Menu editMenu = new Menu("Editar", null, undoItem, redoItem, new SeparatorMenuItem(),
@@ -244,6 +247,7 @@ public class MainWindow extends BorderPane {
     public SearchBarView getSearchBar() { return searchBar; }
     public MenuItem getNewItem() { return newItem; }
     public MenuItem getOpenItem() { return openItem; }
+    public MenuItem getReloadItem() { return reloadItem; }
     public MenuItem getSaveItem() { return saveItem; }
     public MenuItem getSaveAsItem() { return saveAsItem; }
     public MenuItem getExportPdfItem() { return exportPdfItem; }

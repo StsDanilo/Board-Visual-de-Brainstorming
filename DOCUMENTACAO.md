@@ -669,6 +669,22 @@ arquivo passa a ter os cards ajustados). (2) Se outra ferramenta mudar o `board.
 aberto, o `Ctrl+S` sem edição não o sobrescreve (a linha de base é a do app), e o `Ctrl+S` depois de uma
 edição sobrescreve, como sempre. (3) Não há marcador de "não salvo" no título da janela (fora do escopo).
 
+### Recarregar do disco
+
+O app não fica vigiando o arquivo: o **Recarregar do disco** (menu Arquivo, `Ctrl+R`) relê o `board.json` (ou o
+`.json` antigo) aberto, para ver o que mudou por fora (outra ferramenta, sincronização).
+
+- **Fica no mesmo lugar.** A pilha de navegação é refeita pelos ids (`NavigationPath.replaceRoot`): o mesmo board,
+  com o zoom e a posição de cada nível; se ele não existe mais, o ancestral mais próximo; se foi movido para outro
+  card, o caminho novo até ele. A volta de um link para outro board continua valendo enquanto a origem existir.
+  (Por isso não usa `jumpTo`: ele trocaria o "voltar ao pai" por "voltar de onde você veio".)
+- **Alterações não salvas** (o JSON difere da linha de base, ou há imagem esperando para entrar em `imagens/`):
+  pergunta antes de descartar, com **Cancelar** como botão padrão. Sem alterações, não pergunta.
+- **Arquivo que não abre** (sumiu, pela metade, inválido): mostra o erro; o board e o desfazer continuam como estão.
+- **Depois de recarregar**, o desfazer começa vazio (os passos eram do board antigo), as imagens inseridas e não
+  salvas são descartadas e a barra de status avisa "Board recarregado do disco.".
+- O item fica desabilitado num board nunca salvo e na apresentação.
+
 ### Ordem de gravação (por que é segura)
 
 1. cria a pasta (e as de cima) se não existir;
@@ -1028,7 +1044,7 @@ Divisão de responsabilidades:
 
 | Atalho | Tratado por | Por quê |
 |---|---|---|
-| Ctrl+N/O/S/Shift+S, Ctrl+E, Ctrl+Shift+E, Ctrl+0 | aceleradores de menu | aparecem no menu |
+| Ctrl+N/O/R/S/Shift+S, Ctrl+E, Ctrl+Shift+E, Ctrl+0 | aceleradores de menu | aparecem no menu; `Ctrl+R` é o Recarregar do disco (3.9) |
 | Ctrl+Z, Ctrl+Y, Ctrl+A | aceleradores de menu | idem; e só disparam se o texto não usar a tecla |
 | Ctrl+X, Ctrl+C, Ctrl+V | aceleradores do menu Editar → `ClipboardController` | recortar, copiar e colar cards (3.25); com texto em edição são do texto |
 | Shift+1, Shift+2 | aceleradores do menu Exibir → `ViewFitController` | caber tudo / caber a seleção (3.8); `KeyCode.DIGIT1`/`DIGIT2` (posição física, ABNT2 ok); com texto em edição são do texto |
@@ -3435,10 +3451,10 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 
 ## C. Testes
 
-### Automatizados (`mvn test`) — 707 testes, sem abrir janela
+### Automatizados (`mvn test`) — 727 testes, sem abrir janela
 
 (O `BoardRendererPngTest`, o `FrameViewTest`, o `ConnectionViewTest`, o `ConnectionEditControllerTest` e o
-`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `FloatingPanelViewListTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
+`ClipboardControllerTest`, o `ViewFitControllerTest`, o `SearchControllerTest`, o `PresentationControllerTest`, o `SaveWithoutChangesTest`, o `ReloadFromDiskTest`, o `FloatingPanelViewListTest`, o `FrameConnectionControllerTest`, o `FrameConnectionPasteTest`, o `FrameConnectionViewTest` e o `ScreenTextMetricsTest` ligam o JavaFX, sem janela, para desenhar ou medir de verdade; num ambiente sem tela eles são pulados em vez de falhar.)
 
 | Classe | Cobre |
 |---|---|
@@ -3507,6 +3523,8 @@ Na apresentação (3.27) o app é só leitura. Um controller novo costuma já na
 | `FrameConnectionViewTest` | (JavaFX de verdade, CSS do app) a seta fica na camada acima das seções e abaixo dos cards (camadas irmãs, na ordem); a ponta acompanha a seção ao mover e redimensionar; selecionar e excluir a seta entre seções e o desfazer; a seção como destino da seta fica sem brilho (o card comum tem); PNG: a seta passa por cima do fundo de uma seção, um card cobre o começo dela e ela continua no vão |
 | `BoardStorageSerializeTest` | (Java puro) `serialize` devolve exatamente o texto que o `save` grava no arquivo, e não grava nada em disco; o mesmo board dá o mesmo texto e qualquer mudança (texto e posição de card, cadeado, texto da seta, link, card removido, texto de card de um board filho e de um neto, card novo no filho) dá outro; um arquivo de outra ferramenta com `=`, `<` e `&` sem escape é escrito pelo app com escape (`=`), e o texto é estável (gravar, abrir e serializar de novo) |
 | `SaveWithoutChangesTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; "Abrir" por `openFile`, seletor do "Salvar como" trocado por `setSaveAsDialog`; o arquivo "intacto" é conferido pelos bytes **e** pela data, recuada para 2001 antes de cada `Ctrl+S`) abrir e salvar sem editar (pelo item de menu) deixa o arquivo igual e mostra o aviso; um `board.json` escrito à mão com `=` sem escape também; pan, zoom e seleção não são mudança; `board.json` apagado é recriado; editar grava e um segundo salvar sem editar não grava; cada edição nova grava de novo; desfazer até o estado salvo não grava, refazer grava, e desfazer depois de salvar grava; mudança em board filho e neto conta (com a tela no principal ou no filho); o ajuste automático de um card pequeno demais ao entrar num board aninhado não é edição, mas uma edição feita antes ou depois dele é; "Salvar como" grava sempre (mesma pasta e pasta nova) e a cópia depois não regrava; board nunca salvo e `.json` antigo seguem para o "Salvar como" (o antigo nunca é tocado); imagem pendente grava mesmo com o JSON igual e, depois, não regrava; pasta de trabalho vazia não é imagem pendente; o aviso é neutro e o aviso comum segue vermelho |
+| `ReloadFromDiskTest` | (JavaFX, `MainWindow` + `MainController` + `Stage` sem exibir; a mudança "por fora" é feita abrindo, mudando e gravando o save; a pergunta de descartar e o aviso de erro são trocados) o que mudou aparece, no mesmo board e com a visão de cada nível; item de menu e `Ctrl+R`; board removido → ancestral; com alteração pergunta (cancelar não troca nada; confirmar descarta, zera o desfazer e o `Ctrl+S` seguinte não grava); imagem pendente conta como alteração; imagem que só o desfazer antigo citava é limpa no salvar seguinte; arquivo quebrado ou apagado mostra o erro e mantém o board; desabilitado em board nunca salvo e na apresentação; `.json` antigo recarrega sem virar pasta |
+| `NavigationPathReplaceRootTest` | (Java puro) trocar o board principal pela versão relida: mesmo board e visão de cada nível; ancestral mais próximo ou principal quando sumiu; board movido para outro card; volta de um link mantida (também a que chegou ao principal) e esquecida quando a origem sumiu; id do principal diferente; sem nada aberto |
 | `FloatingPanelViewListTest` | (JavaFX, `FloatingPanelView` de verdade montado numa cena com o CSS do app; também um `BoardView` para a posição) item de ~220 caracteres quebra e a linha cresce (altura = a do texto quebrado medido de fora, dentro da largura do painel, sem rolagem horizontal; palavra sem espaço também); a altura cresce e encolhe quando o texto muda (pelo modelo e pelo campo) e o painel junto; item vazio tem uma linha; o `Label` medidor é invisível e acompanha o texto; `Enter` (com e sem `Shift`) leva o foco ao campo de novo item sem mexer no texto; quebra colada (`\n`, `\r\n`, U+2028) vira espaço e o cursor fica depois do colado (também no campo de novo item); item com `\n` vindo de arquivo aparece numa linha e o modelo não é regravado ao abrir; só leitura quebra, não edita nem recebe foco (e volta a editar ao sair); 20 itens rolam na vertical até o limite do CSS e a roda rola a lista sem chegar ao board; itens longos não passam do limite; binding nos dois sentidos; remover, trocar a lista inteira (desfazer) e trocar o modo e voltar refazem as linhas; marcador na linha de base da 1ª linha e ✕ no topo; ✕ só com o mouse na linha; realce do item em foco cobre o texto todo; painel perto da borda de baixo sobe ao crescer |
 | `PanelListPdfTest` | (Java puro) PDF: item comprido de um painel em lista quebra em várias linhas dentro da página, sem perder texto, com um marcador por item e as linhas seguintes no mesmo recuo da primeira, depois do marcador (a posição de cada linha é lida do próprio PDF) |
 | `FrameConnectionExportTest` | (Java puro) SVG: uma seta por seta do board, linha da borda de uma seção à da outra (menos a ponta, nos quatro estilos: ponta dupla, tracejada, sem ponta), camadas na ordem seções, setas, textos das setas, cards; PDF: o texto das setas card→seção e seção→seção fica buscável e no meio da seta |

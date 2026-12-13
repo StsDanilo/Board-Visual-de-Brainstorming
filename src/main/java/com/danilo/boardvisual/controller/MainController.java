@@ -13,8 +13,11 @@ import com.danilo.boardvisual.view.MainWindow;
 import com.danilo.boardvisual.view.ScreenTextMetrics;
 import com.danilo.boardvisual.view.Tool;
 import javafx.application.Platform;
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.Menu;
@@ -28,10 +31,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 /**
  * Liga a janela aos controllers de interação e cuida das ações de arquivo
- * (novo, abrir, salvar).
+ * (novo, abrir, recarregar, salvar).
  */
 public class MainController {
 
@@ -39,6 +44,8 @@ public class MainController {
     private static final String DEFAULT_BOARD_NAME = "Sem título";
     /** Aviso do {@code Ctrl+S} quando não há o que gravar. */
     static final String NOTHING_TO_SAVE = "Sem alterações para salvar.";
+    /** Aviso do "Recarregar do disco" que deu certo. */
+    static final String RELOADED = "Board recarregado do disco.";
 
     private final Stage stage;
     private final MainWindow window;
@@ -80,6 +87,13 @@ public class MainController {
     private ExportDialog exportDialog;
     /** Diálogo do "Salvar como" (o nativo; os roteiros de teste trocam). */
     private ExportDialog saveAsDialog;
+    /** Pergunta do "Recarregar" com alterações não salvas: descartar? (o diálogo; os roteiros de teste trocam). */
+    private BooleanSupplier discardDialog = this::askToDiscard;
+    /** Quem mostra os erros de arquivo (o diálogo; os roteiros de teste trocam, para não travar). */
+    private BiConsumer<String, Exception> errorReporter =
+            (header, e) -> showMessage(Alert.AlertType.ERROR, header, e.getMessage());
+    /** Há um arquivo aberto (pasta ou .json antigo) para recarregar? */
+    private final BooleanProperty hasSourceFile = new SimpleBooleanProperty(this, "hasSourceFile", false);
 
     /**
      * @param linkOpener abre os links dos cards no navegador (na aplicação,
@@ -162,6 +176,7 @@ public class MainController {
         // para quem dispara um item por código): sem editar, sem abrir arquivo, sem diálogos por cima da tela cheia.
         window.getNewItem().setOnAction(e -> unlessPresenting(this::newBoard));
         window.getOpenItem().setOnAction(e -> unlessPresenting(this::open));
+        window.getReloadItem().setOnAction(e -> unlessPresenting(this::reload));
         window.getSaveItem().setOnAction(e -> unlessPresenting(this::save));
         window.getSaveAsItem().setOnAction(e -> unlessPresenting(this::saveAs));
         window.getExportPdfItem().setOnAction(e -> unlessPresenting(this::exportPdf));
@@ -187,9 +202,11 @@ public class MainController {
         var presenting = window.presentingProperty();
         window.getUndoItem().disableProperty().bind(history.canUndoProperty().not().or(presenting));
         window.getRedoItem().disableProperty().bind(history.canRedoProperty().not().or(presenting));
+        window.getReloadItem().disableProperty().bind(hasSourceFile.not().or(presenting));
         for (Menu menu : window.getMenuBar().getMenus()) {
             for (MenuItem item : menu.getItems()) {
-                if (item != window.getUndoItem() && item != window.getRedoItem() && item != window.getPresentItem()) {
+                if (item != window.getUndoItem() && item != window.getRedoItem() && item != window.getPresentItem()
+                        && item != window.getReloadItem()) {
                     item.disableProperty().bind(presenting);
                 }
             }
@@ -303,15 +320,69 @@ public class MainController {
     void openFile(Path file) {
         try {
             BoardStorage.LoadedBoard loaded = storage.load(file);
-            Path folder = loaded.folder() == null ? null : loaded.folder().toAbsolutePath().normalize();
-            if (folder != null) {
-                // O nome do board principal é o da pasta: renomeá-la no Explorer vale ao reabrir.
-                loaded.board().setName(folderName(folder));
-            }
-            showBoard(loaded.board(), folder, loaded.isLegacy() ? file : null);
+            showBoard(loaded.board(), folderOf(loaded), loaded.isLegacy() ? file : null);
         } catch (IOException e) {
             showError("Não foi possível abrir o board.", e);
         }
+    }
+
+    /**
+     * A pasta de um save recém-lido ({@code null} no .json antigo). O nome do board principal é o da pasta:
+     * renomeá-la no Explorer vale ao reabrir.
+     */
+    private static Path folderOf(BoardStorage.LoadedBoard loaded) {
+        if (loaded.folder() == null) {
+            return null;
+        }
+        Path folder = loaded.folder().toAbsolutePath().normalize();
+        loaded.board().setName(folderName(folder));
+        return folder;
+    }
+
+    /**
+     * "Recarregar do disco" (menu Arquivo e {@code Ctrl+R}): relê o arquivo aberto, para ver o que mudou por fora.
+     * A tela fica no mesmo board (ou no ancestral mais próximo que ainda existe), com o zoom e a posição de cada
+     * nível. Com alterações não salvas, pergunta antes de descartar. Se o arquivo não abre (sumiu, está pela
+     * metade ou inválido), mostra o erro e o board da tela fica como está.
+     */
+    public void reload() {
+        if (sourceFile() == null) {
+            return; // board nunca salvo: não há o que reler
+        }
+        boardView.requestFocus(); // conclui uma edição de texto em andamento: ela conta como alteração
+        if (hasUnsavedChanges() && !discardDialog.getAsBoolean()) {
+            return;
+        }
+        reloadNow();
+    }
+
+    /** A releitura em si, sem perguntar (quem chama já tem a resposta do usuário). */
+    private void reloadNow() {
+        Path file = sourceFile();
+        BoardStorage.LoadedBoard loaded;
+        try {
+            loaded = storage.load(file);
+        } catch (IOException e) {
+            errorReporter.accept("Não foi possível recarregar o board.", e);
+            return;
+        }
+        Path folder = folderOf(loaded);
+        contextMenu.getMenu().hide();
+        history.clear(); // os passos de desfazer eram do board antigo
+        images.reset(folder); // as imagens inseridas e não salvas são descartadas junto
+        navigation.reloadRoot(loaded.board());
+        fileShown(loaded.board(), folder, loaded.isLegacy() ? file : null);
+        window.showStatusInfo(RELOADED);
+    }
+
+    /** O arquivo aberto: o board.json da pasta, o .json antigo, ou {@code null} num board nunca salvo. */
+    private Path sourceFile() {
+        return currentFolder != null ? currentFolder.resolve(BoardStorage.BOARD_FILE) : legacyFile;
+    }
+
+    /** Há o que perder ao trocar o board da tela pelo do disco? */
+    private boolean hasUnsavedChanges() {
+        return !unchangedSinceBaseline() || images.hasPendingImages();
     }
 
     public void save() {
@@ -437,6 +508,7 @@ public class MainController {
         currentFolder = folder;
         legacyFile = null;
         savedJson = storage.serialize(board); // a nova linha de base: o que acabou de ir para o arquivo
+        hasSourceFile.set(true);
         images.saved(folder);
         updateTitle();
         removeUnusedImages(folder, board);
@@ -591,8 +663,14 @@ public class MainController {
         images.reset(folder); // antes de criar os cards: eles carregam as imagens desta pasta
         navigation.openRoot(board);
         activeTool.set(Tool.SELECT);
+        fileShown(board, folder, legacy);
+    }
+
+    /** O board que acabou de ir para a tela passa a ser o do arquivo aberto. */
+    private void fileShown(Board board, Path folder, Path legacy) {
         currentFolder = folder;
         legacyFile = legacy;
+        hasSourceFile.set(sourceFile() != null);
         savedJson = storage.serialize(board); // a linha de base do "Salvar": o board como acabou de ser aberto
         updateTitle();
     }
@@ -631,6 +709,31 @@ public class MainController {
         alert.setTitle(APP_NAME);
         alert.setHeaderText("Já existe um board salvo em \"" + folderName(folder) + "\".");
         return alert.showAndWait().filter(button -> button == replace).isPresent();
+    }
+
+    private boolean askToDiscard() {
+        ButtonType discard = new ButtonType("Recarregar e descartar", ButtonBar.ButtonData.OK_DONE);
+        ButtonType cancel = new ButtonType("Cancelar", ButtonBar.ButtonData.CANCEL_CLOSE);
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION,
+                "Recarregar o board do disco descarta o que você mudou desde a última vez que salvou.",
+                discard, cancel);
+        alert.initOwner(stage);
+        alert.setTitle(APP_NAME);
+        alert.setHeaderText("Há alterações não salvas.");
+        // Enter cancela: descartar tem de ser um clique de propósito.
+        ((Button) alert.getDialogPane().lookupButton(discard)).setDefaultButton(false);
+        ((Button) alert.getDialogPane().lookupButton(cancel)).setDefaultButton(true);
+        return alert.showAndWait().filter(button -> button == discard).isPresent();
+    }
+
+    /** Troca a pergunta de descartar alterações. Só para os roteiros de teste (o diálogo travaria o teste). */
+    void setDiscardDialog(BooleanSupplier dialog) {
+        this.discardDialog = dialog == null ? this::askToDiscard : dialog;
+    }
+
+    /** Troca quem mostra os erros do "Recarregar". Só para os roteiros de teste, pelo mesmo motivo. */
+    void setErrorReporter(BiConsumer<String, Exception> reporter) {
+        this.errorReporter = reporter;
     }
 
     private void showError(String header, Exception e) {

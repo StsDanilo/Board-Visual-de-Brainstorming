@@ -86,6 +86,18 @@ public class NavigationController {
         show();
     }
 
+    /**
+     * Troca o board principal por outra versão dele, recarregada do disco, ficando no mesmo board (ou no
+     * ancestral mais próximo que ainda existe), com o zoom e a posição de cada nível
+     * ({@link NavigationPath#replaceRoot}).
+     */
+    public void reloadRoot(Board root) {
+        change(() -> {
+            path.replaceRoot(root);
+            return true;
+        });
+    }
+
     public Board getRoot() {
         return path.root();
     }
